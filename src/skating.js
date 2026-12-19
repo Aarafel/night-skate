@@ -3,36 +3,27 @@ import { CONFIG } from './config.js';
 import { onWater } from './course.js';
 const motion = CONFIG.motion;
 
-// Skating styles. Press 1 to 4 in the game to compare them.
-// hold: how long he glides on one skate. dip: how deep he ducks when he changes legs.
-// twist: how far hips and chest turn with each step. sweep: how far the free leg swings out
-// before it folds up. Pairs are [at low speed, at full speed].
-const STYLES = [
-  { name: 'CLASSIC', rate: 1, gain: 0.43, hold: 2.2, lean: [0.297, 0.697], dip: 0.48, twist: 1, knee: [0.3, 0.65], thigh: [-0.2, -0.45], fold: [1.1, 0.9], behind: [0.88, 1.13], sweep: 0, cross: 1, arms: 1, sway: 0.74 },
-  { name: 'SHADOW', rate: 1.14, gain: 0.14, hold: 4.2, lean: [0.26, 0.4], dip: 0.72, twist: 0.2, knee: [0.16, 0.26], thigh: [-0.1, -0.18], fold: [1.3, 1.3], behind: [0.8, 0.86], sweep: 0.75, cross: 0.3, arms: 0.3, sway: 0.55 },
-  { name: 'SPEED SKATER', rate: 0.98, gain: 0.22, hold: 2.6, lean: [0.75, 0.98], dip: 0.2, twist: 0.35, knee: [0.95, 1.1], thigh: [-0.85, -0.95], fold: [0.55, 0.45], behind: [0.95, 1.05], sweep: 1.15, cross: 0.4, arms: 0.75, sway: 0.7 },
-];
-// Style 4 starts like style 2 and drops into style 3 as he gets faster.
-const MIXED = { name: 'MIXED', mix: true };
-let chosen = 3;
-export function chooseStyle(i) {
-  chosen = i;
-  return (STYLES[i] || MIXED).name;
-}
-const mixed = (a, b, k) => (Array.isArray(a) ? a.map((v, i) => mixed(v, b[i], k)) : typeof a === 'number' ? a + (b - a) * k : a);
-function styleAt(pace) {
-  if (STYLES[chosen]) return STYLES[chosen];
-  const k = THREE.MathUtils.smoothstep(pace, 0.45, 1) * 0.75, out = {};
-  for (const key in STYLES[1]) out[key] = mixed(STYLES[1][key], STYLES[2][key], k);
-  return out;
-}
-export const bodyTwist = () => (STYLES[chosen] || STYLES[1]).twist;
+// How Shadow skates. Pairs are [at low speed, at full speed]. Angles are in radians.
+const style = {
+  rate: 1.14, gain: 0.14, // how quickly he steps, and how much speed adds to it
+  hold: 4.2, // how long he glides on one skate before he changes legs
+  lean: [0.26, 0.4], // how far he leans forward
+  dip: 0.72, // how deep he ducks when he changes legs
+  twist: 0.2, // how far hips and chest turn with each step
+  sway: 0.55, // how far the body moves from side to side
+  knee: [0.16, 0.26], thigh: [-0.1, -0.18], // the leg he stands on
+  fold: [1.3, 1.3], behind: [0.8, 0.86], // the free leg folds up behind him
+  sweep: 0.75, // how far the free leg swings out before it folds
+  cross: 0.3, arms: 0.3, // feet at the change of legs, arms sweeping back with speed
+};
+export const bodyTwist = style.twist;
+
 export function cadence(body) {
   const pace = THREE.MathUtils.smoothstep(body.speed, CONFIG.cadence.from, CONFIG.cadence.to);
   return (
     (body.superTime ? 1.15 : 1) *
-    styleAt(pace).rate *
-    (1 + pace * styleAt(pace).gain + (onWater() ? CONFIG.cadence.water : 0))
+    style.rate *
+    (1 + pace * style.gain + (onWater() ? CONFIG.cadence.water : 0))
   );
 }
 export function skate({
@@ -60,7 +51,7 @@ export function skate({
   // shoulders a few frames later so the leading leg initiates each turn.
   const phase = (skateTime * Math.PI * 2) / motion.period;
   // Compress at the exchange, hold over one skate until the next push.
-  const style = styleAt(pace), at = ([slow, fast]) => slow + (fast - slow) * pace;
+  const at = ([slow, fast]) => slow + (fast - slow) * pace;
   const stroke = (a) => -Math.tanh(style.hold * Math.sin(a)) / Math.tanh(style.hold);
   const stride = skating ? stroke(phase) : 0;
   const arms = skating ? stroke(phase - 0.18) * (1 - 0.48 * pace * style.arms) : 0;

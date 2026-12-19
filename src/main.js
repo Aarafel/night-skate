@@ -13,7 +13,6 @@ import { createPlayer } from './player.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
-import { chooseStyle } from './skating.js';
 import { CREDITS_TIME } from './credits.js';
 import { createSpears } from './spears.js';
 import { screen, ctx, hud } from './hud.js';
@@ -256,7 +255,6 @@ window.onkeydown = (e) => {
   else if (k === 'KeyM') muted = mute();
   else if (k === 'F3') showFps = !showFps;
   else if (k === 'KeyC') say(state, 'CAMERA   ' + view.next());
-  else if (/^Digit[1-4]$/.test(k)) say(state, 'SKATING   ' + chooseStyle(k.at(-1) - 1));
   else if (k === 'KeyL') say(state, nextPart());
   else if (k === 'KeyR' && mode !== 'menu' && mode !== 'finish') {
     mode = 'menu';

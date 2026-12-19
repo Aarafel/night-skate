@@ -38,7 +38,6 @@ You have five health points. Every 100 rings you collect gives one back, and bea
 | E | Super Shadow when the bar is full, once per boss fight, 26 seconds. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
 | C | Camera: normal, high or close |
-| 1, 2, 3, 4 | Skating style: classic, Shadow, speed skater or mixed (normal setting) |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
 | M, Esc, R, F3 | Music on or off (sounds stay), pause, restart, frame rate |
 
