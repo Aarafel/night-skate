@@ -1,8 +1,7 @@
 import { poses as extra } from './strikes.js';
 import * as T from '../vendor/three.module.min.js';
 import { poses } from './poses.js';
-export const KICK = 0.72;
-export const CONTACT = 0.44;
+import { moves } from './moves.js';
 // Blender sampled the FBX in model space. Aim each existing limb at its
 // sampled direction, preserving the original skeleton lengths and bind axes.
 export function combat(root, bones, eclipse = false) {
@@ -38,12 +37,13 @@ export function combat(root, bones, eclipse = false) {
       if (applied) for (const l of links) l.joint.quaternion.copy(l.base);
       applied = false;
     },
-    sample(id, u) {
+    // Pose the body as in clip `id` at time u (0 to 1). Without `hold` it fades in and out.
+    sample(id, u, hold = 0) {
       if (!(u > 0 && u < 1)) return;
-      const frames = poses[id] ?? extra[id],
+      const frames = poses[id] ?? extra[id] ?? moves[id],
         f = u * (id === 'kick' ? 27 : frames.length - 1),
         i = Math.floor(f);
-      const weight = T.MathUtils.smoothstep(u, 0, 0.16) * (1 - T.MathUtils.smoothstep(u, 0.74, 1));
+      const weight = hold || T.MathUtils.smoothstep(u, 0, 0.16) * (1 - T.MathUtils.smoothstep(u, 0.74, 1));
       for (const l of links) {
         const { joint, key } = l;
         if (id === 'hit' && /Thigh|Calf|Foot/.test(key)) continue;

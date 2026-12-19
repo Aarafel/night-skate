@@ -57,8 +57,8 @@ export const ATTACKS = {
 };
 
 export const BOSSES = {
-  eclipse: { name: 'ECLIPSE', hp: 200, first: ['split', 'wave', 'rush'], one: ['split', 'wave', 'rush', 'barrage'], two: ['cross', 'rush', 'barrage', 'split'] },
-  doom: { name: 'BLACK DOOM', hp: 320, first: ['slam', 'laser', 'meteors'], one: ['slam', 'laser', 'meteors'], two: ['laser', 'meteors', 'slam', 'wave'] },
+  eclipse: { name: 'ECLIPSE', hp: 300, first: ['split', 'wave', 'rush'], one: ['split', 'wave', 'rush', 'barrage'], two: ['cross', 'rush', 'barrage', 'split'] },
+  doom: { name: 'BLACK DOOM', hp: 430, first: ['slam', 'laser', 'meteors'], one: ['slam', 'laser', 'meteors'], two: ['laser', 'meteors', 'slam', 'wave'] },
 };
 
 export function startAttack(kind, p, fast) {

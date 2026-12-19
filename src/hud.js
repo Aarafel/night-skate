@@ -1,7 +1,7 @@
 // The 2D layer: health, rings, chaos bar, boss bar, hints and menus.
 // It is drawn with the canvas 2D API on top of the finished 3D picture.
-import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, RINGS_PER_HEAL } from './rules.js';
-import { KICK } from './combat.js';
+import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, inBlast, RINGS_PER_HEAL } from './rules.js';
+import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { laserX } from './attacks.js';
 import { GATES, gateX } from './course.js';
 export const screen = document.querySelector('#screen'),
@@ -41,13 +41,14 @@ function hint(p) {
   const fighting = p.boss && p.stageAge > 2.4;
   if (p.outro) return [p.boss.name + ' DEFEATED', gold];
   if (inCombo(p)) return ['CHAOS COMBO   ' + p.comboHits + ' / 4', gold];
+  if (inBlast(p)) return ['CHAOS BLAST', gold];
   if (p.real < p.noticeUntil) return [p.notice, white];
   if (fighting && isSlow(p)) return ['F   CHAOS COMBO', gold];
   if (homingTarget(p)) return ['SPACE   HOMING ATTACK', gold];
   if (p.attack) return [attackHint(p.attack), red];
   if (fighting && p.window > p.time) return ['F   TELEPORT KICK', gold];
-  if (fighting && isSuper(p)) return ['F   KICK        E   CHAOS BLAST', gold];
-  if (p.chaos >= 100 && !isSuper(p)) return ['E   BECOME SUPER SHADOW', gold];
+  if (fighting && isSuper(p)) return ['F   PUNCH RUSH        E   CHAOS BLAST', gold];
+  if (p.chaos >= 100 && !isSuper(p) && !p.boss?.superUsed) return ['E   BECOME SUPER SHADOW', gold];
   if (stageId(p) === 'escape') {
     const x = gateX(Math.min(p.gate, GATES - 1));
     return ['GATES   ' + (x < -1 ? '◄ LEFT' : x > 1 ? 'RIGHT ►' : 'CENTER'), gold];
@@ -74,9 +75,9 @@ function abilities(p) {
   const golden = isSuper(p);
   const slots = [
     ['V', 'SPEAR', COST.spear + ' rings', p.rings >= COST.spear],
-    ['F', 'KICK', 'after dodge', p.boss && (golden || p.window > p.time || isSlow(p))],
+    ['F', golden ? 'RUSH' : 'KICK', golden ? 'free' : 'after dodge', p.boss && (golden || p.window > p.time || isSlow(p))],
     ['X', 'CONTROL', COST.control + ' chaos', golden || p.chaos >= COST.control],
-    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : 'full bar', golden || p.chaos >= 100],
+    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : 'full bar', golden || (p.chaos >= 100 && !p.boss?.superUsed)],
   ];
   slots.forEach(([key, name, cost, ready], i) => {
     const x = 1262 + i * 152;
@@ -139,7 +140,7 @@ function screenEffects(p) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 1920, 1080);
   }
-  const flash = Math.max(0, 1 - Math.min(p.real - p.superAt, p.real - p.blast) / 0.35);
+  const flash = Math.max(0, 1 - Math.min(p.real - p.superAt, p.real < p.blast + BLAST_HIT ? 9 : p.real - p.blast - BLAST_HIT) / 0.35);
   if (!flash) return;
   ctx.fillStyle = `rgba(255,238,190,${0.85 * flash})`;
   ctx.fillRect(0, 0, 1920, 1080);
@@ -202,7 +203,7 @@ export function hud(p, mode, options) {
   if (mode !== 'play') return menu(p, mode);
   screenEffects(p);
   // Panels are drawn at 64% size around their corner. They fade out during kicks.
-  const busy = inCombo(p) || p.time - p.strike < KICK;
+  const busy = strikeState(p) || inBlast(p);
   shown += ((busy ? 0.15 : 1) - shown) * 0.15;
   inCorner(20, 20, () => status(p), () => score(p), 1900);
   inCorner(960, 20, () => topBar(p));

@@ -1,5 +1,6 @@
 import { skate } from './skating.js';
-import { combat, KICK } from './combat.js';
+import { combat } from './combat.js';
+import { KICK } from './fightMoves.js';
 import { CONFIG } from './config.js';
 import { createShadowSpin } from './spin.js';
 import * as THREE from 'three';
@@ -240,7 +241,7 @@ export async function loadShadow(reference = null) {
     needles.forEach((fn, i) => fn(0.065 * pace * Math.sin(t * 15 + i) + 0.085 * land, 0.035 * turn, 0));
 
     for (const jet of jets) {
-      jet.visible = skating || glide;
+      jet.visible = skating || glide || state.flying > 0;
       jet.material.opacity = boost || glide ? 1 : 0.71;
     }
 
@@ -277,7 +278,8 @@ export async function loadShadow(reference = null) {
         limb.elbow(-1.05 * (1 - spread), 0, 0);
       }
     }
-    if (kick) clips.sample(state.clip || 'kick', progress);
+    if (kick) clips.sample(state.clip || 'kick', progress, state.hold);
+    else if (state.flying > 0.01) clips.sample('Flying', 0.01 + ((t * 0.38) % 0.98), state.flying);
     else if (state.hurtUntil > t) clips.sample('hit', (t - state.hurtUntil + 1.65) / 0.46);
     // Find the lowest sole marker after posing and keep it level with the track.
     root.updateMatrixWorld(true);
@@ -294,6 +296,7 @@ export async function loadShadow(reference = null) {
       ? Math.max(-lowest + 0.033, strike * 0.38 - 0.08)
       : -lowest + (air ? 0.09 : 0.033);
     pivot.position.y += curlMix * 0.85 + strike * 0.08;
+    if (!kick && state.flying > 0) pivot.position.y += (1 + 0.1 * Math.sin(t * 3) - pivot.position.y) * state.flying;
   }
   return {
     root,

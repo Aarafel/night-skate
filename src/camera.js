@@ -1,13 +1,15 @@
 // Third-person camera. It follows Shadow, pulls back with speed, rolls into
 // turns, and frames the big moments: boss entrances, combos and the finish.
 import * as T from 'three';
-import { level, inCombo } from './rules.js';
+import { level, inBlast } from './rules.js';
+import { cameraShot, BLAST_HIT } from './fightMoves.js';
 const { smoothstep: smooth, lerp, clamp } = T.MathUtils;
 
 export function createCamera() {
   const camera = new T.PerspectiveCamera(55, 16 / 9, 0.05, 240);
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
+    fightCentre = new T.Vector3(),
     point = new T.Vector3();
   let x = 0, pull = 7, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
@@ -24,7 +26,8 @@ export function createCamera() {
       orbit.yaw = orbit.pitch = x = roll = shake = 0;
       fov = 55;
     },
-    update(p, t, dt, hit, target, mode, finish) {
+    update(p, t, dt, hit, boss, mode, finish) {
+      const target = boss.chest;
       const z = -p.s,
         ease = (rate) => 1 - Math.exp(-rate * dt),
         doom = p.boss?.id === 'doom',
@@ -62,16 +65,30 @@ export function createCamera() {
         blendEye(k, p.x + (doom ? 4.2 : 2.6), 0.9, z + (doom ? 5 : 3.9));
         blendLook(k, lerp(p.x, target.x, 0.6), doom ? 5 : 1.7, z - 9);
       }
-      // Kicks swing to the side. Combos circle around the fight.
+      // Fight moves: every hit has its own shot. The picture cuts between them.
+      let zoom = fov;
       if (hit) {
-        const h = hit.time;
-        const k = hit.combo
-          ? smooth(h, 0.05, 0.25) * (1 - smooth(h, 2, 2.3))
-          : 0.85 * smooth(h, 0.05, 0.22) * (1 - smooth(h, 0.52, 0.72));
-        const angle = hit.combo ? 1.45 - 0.55 * smooth(h, 0.3, 1.5) + 0.3 * smooth(h, 1.5, 2) : 1.1;
-        const r = (doom ? 7 : 4) + (hit.combo ? 2 * smooth(h, 1.9, 2.2) : 0);
-        blendEye(k, target.x + p.side * r * Math.sin(angle), target.y + 0.5, target.z + r * Math.cos(angle));
-        look.lerp(target, k);
+        const k = smooth(hit.time, 0.04, 0.14) * (1 - smooth(hit.time, hit.end - 0.22, hit.end));
+        const shot = cameraShot(hit, p.side, doom);
+        const [ex, ey, ez] = shot.eye, [lx, ly, lz] = shot.look;
+        const at = hit.beat === 0 || doom ? boss.before : hit.kind === 'combo' ? fightCentre.copy(boss.before).setY(doom ? boss.before.y : 1.35) : boss.before;
+        blendEye(k, at.x + ex, at.y + ey, at.z + ez);
+        blendLook(k, at.x + lx, at.y + ly, at.z + lz);
+        zoom = lerp(fov, shot.fov, k);
+      }
+      // Chaos Blast: look up at Shadow while he gathers power, then cut far back.
+      if (inBlast(p)) {
+        const time = p.real - p.blast;
+        if (time < BLAST_HIT) {
+          const k = smooth(time, 0, 0.25);
+          blendEye(k, p.x - 2.4 + time, 0.9, z - 4.4 + 0.9 * time);
+          blendLook(k, p.x, 2.2 + 0.6 * k, z);
+        } else {
+          const k = 1 - smooth(time, 1.55, 1.9);
+          blendEye(k, p.x * 0.6 + 5, 4.6, z + 12);
+          blendLook(k, p.x * 0.6, 2.6, z - 5);
+          zoom = lerp(fov, 62, k);
+        }
       }
       // Homing attack: keep the boss in the picture.
       if (p.lunge && !hit) look.lerp(target, 0.45 * smooth(p.lunge, 0, 1));
@@ -104,7 +121,7 @@ export function createCamera() {
       camera.position.y += shake * Math.sin(t * 97) * 0.25;
       camera.lookAt(look);
       if (!hit && !finish) camera.rotateZ(roll);
-      camera.fov = inCombo(p) || finish ? 50 : fov;
+      camera.fov = finish ? 50 : zoom;
       camera.updateProjectionMatrix();
     },
   };

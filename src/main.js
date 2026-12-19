@@ -1,14 +1,15 @@
 // Starts the game, reads the keyboard and mouse, and runs the frame loop:
 // input -> rules (tick) -> 3D scene -> bloom -> HUD.
 import * as T from 'three';
-import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level, say, homingTarget } from './rules.js';
+import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level, say, homingTarget, inBlast } from './rules.js';
 import { updateMood } from './mood.js';
 import { setupLighting } from './lighting.js';
 import { createBloom } from './bloom.js';
 import { bridge } from './bridge.js';
 import { createEffects } from './effects.js';
 import { createProps } from './props.js';
-import { createPlayer, strikeState } from './player.js';
+import { createPlayer } from './player.js';
+import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
 import { screen, ctx, hud } from './hud.js';
@@ -63,11 +64,25 @@ function event(id, beat) {
   const { x, speed } = state,
     z = -state.s;
   if (id === 'hit') {
-    const heavy = beat === 4;
-    effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, beat ? 46 : 16, beat ? 11 : 6, 0.12, speed);
-    if (beat) effects.flash(target.x, target.y, target.z + 0.9, heavy ? 3.4 : 2.1);
-    freeze = heavy ? 0.1 : beat ? 0.055 : 0; // Stopping for a few frames makes the hit feel heavy.
-    view.shake(heavy ? 0.9 : beat ? 0.5 : 0.12);
+    // beat 0: spear, 1 to 3: kicks, 4: the last and heaviest hit, 5: a quick punch.
+    const heavy = beat === 4, punch = beat === 5;
+    effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, [10, 34, 34, 34, 60, 12][beat], [5, 11, 11, 11, 16, 8][beat], 0.1, speed);
+    if (beat) {
+      effects.flash(target.x, target.y, target.z + 0.9, heavy ? 3 : punch ? 0.8 : 1.8);
+      effects.slash(target.x, target.y, target.z + 0.5, heavy ? 2.6 : punch ? 0.9 : 1.7, isSuper(state) ? 0xffcf5a : 0xff5a3a, view.camera);
+    }
+    freeze = heavy ? 0.13 : punch ? 0.018 : beat ? 0.075 : 0; // Stopping for a few frames makes the hit feel heavy.
+    view.shake(heavy ? 1.1 : punch ? 0.3 : beat ? 0.6 : 0.12);
+  } else if (id === 'slam') {
+    // The boss hits the road: a ring of dust and stones.
+    if (state.boss?.id === 'eclipse') {
+      effects.ring(state.endX, 0.15, z - 2, 0xffb070, 8);
+      effects.burst(state.endX, 0.3, z - 2, 0x9a8f88, 60, 9, 0.16, speed);
+    }
+  } else if (id === 'blast') {
+    effects.burst(x, 2, z - 2, 0xffd060, 120, 26, 0.18, speed);
+    view.shake(1.6);
+    freeze = 0.08;
   } else if (id === 'hurt') {
     view.shake(1);
     effects.burst(x, 1, z, 0xffc531, 26, 6, 0.1, speed);
@@ -93,9 +108,7 @@ function event(id, beat) {
     effects.burst(x, 1.2, z, 0xffd050, 90, 13, 0.12, speed);
     view.shake(0.8);
   } else if (id === 'explosion') {
-    const blast = state.real - state.blast < 0.1;
-    if (blast) effects.ring(x, 0.2, z, 0xffb040, 22);
-    view.shake(blast ? 1 : 0.35);
+    view.shake(0.35);
   } else if (id === 'rage') {
     effects.ring(target.x, target.y, target.z, 0xff3010, 14, false);
     view.shake(0.8);
@@ -140,7 +153,7 @@ function autoPlay() {
   const ready = p.boss && p.stageAge > 3;
   if (ready && !p.attack && p.chaos > 60 && !isSlow(p) && p.boss.count % 4 === 3) command(p, 'KeyX', event);
   if (ready && (p.window > p.time || isSuper(p) || isSlow(p))) command(p, 'KeyF', event);
-  if (ready && (p.chaos >= 100 || (isSuper(p) && p.superLeft < 1.5))) command(p, 'KeyE', event);
+  if (ready && (p.chaos >= 100 || (isSuper(p) && p.superLeft < 4))) command(p, 'KeyE', event);
   const drone = p.objects.some((o) => o.type === 'drone' && !o.gone && o.s - p.s > 5 && o.s - p.s < 70);
   if (p.rings > 40 && p.real - p.shot > 0.8 && !p.attack && (p.boss ? ready : drone)) command(p, 'KeyV', event);
 }
@@ -150,19 +163,23 @@ function draw(dt) {
     inMenu = mode === 'menu';
   updateMood(inMenu ? 'run' : stageId(p), dt);
   const hit = p.boss && !inMenu ? strikeState(p) : null;
-  target.copy(bosses.update(p, clock, hit));
+  const boss = bosses.update(p, clock, hit);
+  target.copy(boss.chest);
   const moving = !inMenu && !(mode !== 'play' && state.result === 'win' && finish > 2.6);
-  const info = player.update(p, clock, dt, target, moving, hit);
+  const info = player.update(p, clock, dt, boss, moving, hit);
   if (inMenu) info.actor.root.rotation.y = -0.31 + 0.12 * Math.sin(clock * 0.8);
   props(p, clock);
   drawSpear(p);
   drawMarker(p);
   effects.update(dt, 0);
-  view.update(p, clock, dt, hit, target, mode, finish);
+  view.update(p, clock, dt, hit, boss, mode, finish);
   lighting(view.camera, p, clock, info.heat, info.golden);
   reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
-  present(scene, view.camera, clock, inMenu ? 0 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4);
+  // The world goes dark while he gathers the Chaos Blast.
+  const gather = (p.real - p.blast) / BLAST_HIT;
+  const dark = gather > 0 && gather < 1 ? Math.min(1, gather * 3) : 0;
+  present(scene, view.camera, clock, inMenu ? 0 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4, dark);
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);
   hud(p, mode, { muted, fps: showFps ? fps : 0 });
 }
@@ -317,7 +334,7 @@ function warmUp() {
   for (const o of hidden) o.visible = true;
   view.camera.position.set(0, 3, 8);
   view.camera.lookAt(0, 1, 0);
-  present(scene, view.camera, 0, 0, 0, 0);
+  present(scene, view.camera, 0, 0, 0, 0, 0);
   for (const o of hidden) o.visible = false;
 }
 warmUp();

@@ -3,7 +3,7 @@ import * as T from 'three';
 import { eclipse } from './eclipse.js';
 import { loadDoom } from './doom.js';
 import { laserX } from './attacks.js';
-import { CONTACT } from './combat.js';
+import { bossKnock, COMBO_BEATS, BLAST_HIT, RUSH_HITS } from './fightMoves.js';
 const { smoothstep: smooth, lerp } = T.MathUtils;
 
 const additive = { transparent: true, depthWrite: false, blending: T.AdditiveBlending };
@@ -104,7 +104,9 @@ export async function createBosses(scene, effects) {
   const everything = [zones, wave, waveFloor, pillar, beamCore, beamGlow, beamSpot, shots.map(Object.values)].flat(3);
   const aim = new T.Vector3(),
     eye = new T.Vector3(),
-    target = new T.Vector3();
+    target = new T.Vector3(), // the boss's chest now
+    before = new T.Vector3(), // the chest before the current hit threw him
+    result = { chest: target, before };
 
   function drawZone(i, x, width, charge, t, z) {
     const m = zones[i];
@@ -197,51 +199,71 @@ export async function createBosses(scene, effects) {
     a.strikes.filter((s) => s.aim).forEach((s, i) => drawShot(s, i, a, p, t, z));
   }
 
+  // The moment just before the current hit landed.
+  function beforeHit(hit) {
+    const times = hit.kind === 'combo' ? COMBO_BEATS : hit.kind === 'rush' ? RUSH_HITS : [0.31];
+    return times[hit.beat] - 0.001;
+  }
+  // 1 while the boss flies away from a Chaos Blast, then back to 0.
+  function blownAway(p) {
+    const since = p.real - p.blast - BLAST_HIT;
+    return since > 0.08 && since < 2.2 ? smooth(since, 0.08, 0.5) * (1 - smooth(since, 1.2, 2.2)) : 0;
+  }
   function poseEclipse(p, a, t, hit, falling) {
     const b = p.boss,
       z = -p.s;
-    const recoil = hit ? smooth(hit.u, CONTACT, 1) : 0,
-      intro = smooth(p.stageAge, 0, 2);
+    const intro = smooth(p.stageAge, 0, 2);
     const first = a?.strikes[0],
       jumpWave = a?.strikes.find((s) => s.wave);
     const wind = a ? smooth(a.age, 0, first.at) : 0;
     const rush = a?.kind === 'rush' ? smooth(a.age, first.at * 0.62, first.at) : 0;
     const leap = jumpWave ? Math.sin(Math.PI * smooth(a.age, jumpWave.at - 1.25, jumpWave.at - 0.65)) : 0;
-    const knock = hit?.combo ? (hit.beat === 3 ? 7 : 0.8) : 5;
-    const gap = hit ? 1.6 + knock * recoil : lerp(b.gap, -3, rush);
+    const blown = blownAway(p);
+    const knock = hit ? bossKnock(hit, p.side) : { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0 };
+    const gap = hit ? 1.8 : lerp(b.gap, -3, rush);
+    const x = hit ? p.endX : lerp(b.x, a?.lane ?? b.x, rush);
     rival.root.position.set(
-      hit ? p.endX : lerp(b.x, a?.lane ?? b.x, rush),
-      2 * leap + 5 * (1 - intro) * Math.abs(Math.sin(intro * 6)) + falling * 5 + 0.5 * Math.sin(recoil * Math.PI),
-      z - gap - falling * 26,
+      x + knock.x,
+      knock.y + 2 * leap + 5 * (1 - intro) * Math.abs(Math.sin(intro * 6)) + falling * 5 + 3 * blown,
+      z - gap + knock.z - falling * 26 - 9 * blown,
     );
     // He looks back at the player while he prepares an attack.
     const look = a && !hit ? smooth(a.age, 0, 0.3) * (1 - rush) : 1 - intro;
     rival.root.rotation.set(
-      -0.6 * Math.sin(recoil * Math.PI) - falling * 9,
-      Math.PI * (1 - 0.82 * look) + 0.6 * recoil,
-      falling * 5,
+      knock.pitch - falling * 9 - 1.5 * blown,
+      hit || blown ? 0 : Math.PI * (1 - 0.82 * look),
+      knock.roll + falling * 5,
     );
-    rival.pose(t, p.speed, wind, recoil, hit ? smooth(p.real - p.hitReal, 0.02, 0.4) : 0, {
+    rival.pose(t, p.speed, wind, hit || blown ? 1 : 0, hit ? smooth(p.real - p.hitReal, 0.02, 0.4) : 0, {
+      limp: Math.max(knock.limp, blown),
       look: 0,
       phase: p.skate + 0.21,
       body: { grounded: true, speed: p.speed },
       steer: 0,
       kind: a?.kind === 'rush' ? 2 : jumpWave ? 1 : 0,
     });
+    rival.flash(Math.exp(-(p.real - p.hitReal) * 16) * (hit?.kind === 'rush' ? 0.25 : 0.7));
     target.set(rival.root.position.x, rival.root.position.y + 1.35, rival.root.position.z);
+    before.copy(target);
+    if (!hit) return;
+    const old = bossKnock(hit, p.side, beforeHit(hit));
+    before.set(x + old.x, old.y + 1.35, z - gap + old.z);
   }
   function poseDoom(p, a, t, hit, falling) {
     const b = p.boss,
-      recoil = hit ? smooth(hit.u, CONTACT, 1) : 0,
+      knock = hit ? bossKnock(hit, p.side) : null,
+      recoil = (knock ? knock.limp : 0) + 2 * blownAway(p),
       intro = smooth(p.stageAge, 0.2, 2.4);
     // He rises out of the flood, floats, and sinks back when he is beaten.
     const y = lerp(-10, 5, intro) + 0.45 * Math.sin(t * 1.5) - falling * 14;
     doom.root.position.set(b.x + (p.outro ? Math.sin(t * 60) * 0.25 : 0), y, -p.s - b.gap - 1.5 * recoil);
     doom.root.rotation.set(falling * 0.5, Math.atan2(p.x - b.x, b.gap) * 0.6, 0.05 * Math.sin(t));
     doom.pose(t, a, Math.exp(-(p.real - p.hitReal) * 6), b.hp <= b.max / 2);
+    if (knock) doom.root.position.x += knock.x;
     target.copy(doom.root.position);
     target.y += 2.4;
     target.z += 2.4;
+    before.copy(target);
   }
 
   return {
@@ -252,7 +274,11 @@ export async function createBosses(scene, effects) {
         a = p.attack;
       rival.root.visible = b?.id === 'eclipse';
       doom.root.visible = b?.id === 'doom';
-      if (!b) return target.set(p.x, 1, -p.s - 5);
+      if (!b) {
+        target.set(p.x, 1, -p.s - 5);
+        before.copy(target);
+        return result;
+      }
       const falling = p.outro ? smooth(2.6 - p.outro, 0.5, 2.6) : 0;
       if (b.id === 'eclipse') poseEclipse(p, a, t, hit, falling);
       else poseDoom(p, a, t, hit, falling);
@@ -263,7 +289,7 @@ export async function createBosses(scene, effects) {
         effects.burst(x, y, target.z + 1, b.id === 'doom' ? 0xff5420 : 0xc24dff, 24, 10, 0.14, p.speed * 0.6);
       }
       if (a && !hit) drawAttack(p, a, t);
-      return target;
+      return result;
     },
   };
 }

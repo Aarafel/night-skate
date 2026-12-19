@@ -9,27 +9,10 @@ import { createBodyEnergy } from './energy.js';
 import { createSplash } from './splash.js';
 import { waterDepth } from './course.js';
 import { powerEffects } from './power.js';
-import { KICK, CONTACT } from './combat.js';
-import { COMBO_BEATS, COMBO_TIME, isSuper, level } from './rules.js';
+import { createBlast } from './blast.js';
+import { KICK, COMBO_BEATS, BLAST_HIT, attackSpot } from './fightMoves.js';
+import { isSuper, inBlast, level } from './rules.js';
 const { smoothstep: smooth, clamp, lerp } = T.MathUtils;
-const CLIPS = ['kick', 'Roundhouse Kick', 'Mma Kick', 'Spin Flip Kick'];
-
-// Work out which hit of an attack we are in (beat) and how far through it (u).
-export function strikeState(p) {
-  const time = p.real - p.combo;
-  if (time < COMBO_TIME) {
-    const beat = time < 0.56 ? 0 : time < 0.96 ? 1 : time < 1.42 ? 2 : 3;
-    // Hold the contact pose for a moment, then catch up. This sells the impact.
-    const raw = time - COMBO_BEATS[beat],
-      hold = beat === 3 ? 0.067 : 0.046;
-    const offset = raw <= 0 ? raw : Math.max(0, raw - hold) * 1.28;
-    const u = clamp(CONTACT + offset / (beat === 3 ? 0.83 : 0.4), 0.001, 0.999);
-    return { combo: true, beat, time, u };
-  }
-  const age = p.time - p.strike;
-  return age < KICK ? { combo: false, beat: 0, time: age, u: clamp(age / KICK, 0, 1) } : null;
-}
-
 // Where the chaos trail leaves his body: bone, width in metres, heat level from which it burns.
 const STREAMS = [
   { bone: 'EffectJet5_L', width: 0.3, from: 0 }, { bone: 'EffectJet5_R', width: 0.3, from: 0 },
@@ -50,10 +33,12 @@ export async function createPlayer(scene) {
     splash = createSplash(scene),
     energy = createBodyEnergy(scene),
     power = powerEffects(scene),
+    blast = createBlast(scene),
     bolt = makeBolt(scene);
   const spot = new T.Vector3(),
     body = new T.Vector3();
-  let heat = 0;
+  let heat = 0,
+    flying = 0;
   const clearTrails = () => [wake, trail, splash].forEach((effect) => effect.clear());
 
   return {
@@ -62,28 +47,29 @@ export async function createPlayer(scene) {
       heat = 0;
     },
     // `target` is the point a kick flies to. Returns what the camera needs to know.
-    update(p, t, dt, target, moving, hit) {
+    update(p, t, dt, boss, moving, hit) {
       const golden = isSuper(p),
         actor = golden ? gold : hero,
-        doom = p.boss?.id === 'doom';
+        doom = p.boss?.id === 'doom',
+        target = boss.chest,
+        blasting = inBlast(p);
 
       // Teleport: invisible for an instant between the road and the boss.
-      const end = hit?.combo ? COMBO_TIME : KICK;
-      const flight = hit ? smooth(hit.time, 0.06, 0.2) * (1 - smooth(hit.time, end - 0.16, end - 0.02)) : 0;
-      const vanished =
-        hit &&
-        ((hit.time > 0.06 && hit.time < 0.19) ||
-          (hit.combo && hit.beat && hit.u < 0.12) ||
-          (doom && hit.time > end - 0.15));
+      const flight = hit ? smooth(hit.time, 0.06, 0.16) * (1 - smooth(hit.time, hit.end - 0.14, hit.end - 0.02)) : 0;
+      const jumping = hit?.kind === 'combo' && hit.beat > 0 && hit.since < -0.3;
+      const vanished = hit && ((hit.time > 0.05 && hit.time < 0.15) || jumping || (hit.time > hit.end - 0.13 && hit.time < hit.end - 0.03));
       hero.root.visible = !golden && !vanished;
       gold.root.visible = golden && !vanished;
 
       spot.set(p.x, p.y, -p.s);
+      let turn = 0;
       if (hit) {
-        const away = hit.combo ? (hit.beat % 2 ? 0.75 : -0.75) : p.side * 0.5;
-        spot.x = lerp(spot.x, target.x + away, flight);
-        spot.y = lerp(spot.y, doom ? target.y - 1.1 : 0.45 * Math.sin(Math.PI * hit.u), flight);
-        spot.z = lerp(spot.z, target.z + 1.15, flight);
+        // Stand next to the place where the boss was before this hit threw him.
+        const at = attackSpot(hit, p.side, doom);
+        turn = at.turn * flight;
+        spot.x = lerp(spot.x, boss.before.x + at.x, flight);
+        spot.y = lerp(spot.y, Math.max(0, boss.before.y + at.y - 1.15), flight);
+        spot.z = lerp(spot.z, boss.before.z + at.z, flight);
       }
       // Homing attack on a boss: fly from the road to the boss and back.
       if (p.lunge && !hit) {
@@ -95,22 +81,29 @@ export async function createPlayer(scene) {
       // Carving: the whole body turns into each stride, like a speed skater.
       const stride = Math.sin((p.skate * Math.PI * 2) / 1.55);
       const carve = p.y === 0 && moving && !hit ? 0.2 * stride : 0;
-      const swing = hit?.combo ? (hit.beat % 2 ? -0.45 : 0.45) : 0;
-      actor.root.rotation.set(0, Math.PI - 0.34 * p.turn + carve + swing, 0);
+      // Kicks: the hips wind up one way and whip through the other way.
+      const whip = hit && hit.kind !== 'rush' ? p.side * (0.5 * smooth(hit.since, -0.4, -0.08) - 1.1 * smooth(hit.since, -0.08, 0.06) + 0.6 * smooth(hit.since, 0.1, 0.4)) : 0;
+      // Super Shadow flies. He rises while he gathers the Chaos Blast.
+      const rising = blasting ? smooth(p.real - p.blast, 0, 0.7) * (1 - smooth(p.real - p.blast, 1.4, 1.9)) : 0;
+      flying += ((golden && !hit && !blasting && p.y < 0.4 ? 1 : 0) - flying) * (1 - Math.exp(-9 * dt));
+      actor.root.position.y += 2.1 * rising;
+      actor.root.rotation.set(-0.12 * flying, Math.PI - 0.34 * p.turn + carve * (1 - flying) + turn + whip, 0.3 * p.turn * flying);
 
       // The older animation modules read this description of the player.
       const state = {
         x: p.x, y: p.y, s: p.s, speed: p.speed, moving, angle: 0, yaw: Math.PI,
         grounded: p.y < 0.01 && !hit,
         boost: level(p) > 2,
-        discharge: p.real - p.blast,
-        clip: hit ? CLIPS[hit.beat] : 'kick',
+        discharge: p.real - p.blast - BLAST_HIT + 0.2,
+        clip: hit?.clip,
+        hold: hit?.hold ? 1 : 0,
+        flying: golden ? flying : 0,
         kick: hit ? (1 - hit.u) * KICK : 0,
         superTime: golden ? Math.min(p.superLeft, Math.max(1, 12 - (p.real - p.superAt))) : 0,
         hurtUntil: t + 1.65 - (p.real - p.hurt),
         charge: 0, land: 0, brake: 0,
       };
-      actor.pose(t, moving, p.y > 0.01 && !hit, state.boost, false, p.skate, p.turn, 0, state.kick, state);
+      actor.pose(t, moving && !blasting, p.y > 0.01 && !hit && !blasting, state.boost, false, p.skate, p.turn, 0, state.kick, state);
       actor.root.updateMatrixWorld(true);
 
       // Trails grow with the chaos level.
@@ -123,20 +116,20 @@ export async function createPlayer(scene) {
       if (gone) clearTrails();
       else {
         wake.update(actor, { ...state, x: body.x, heat: 0 }, t);
-        trail.update(actor, t, hit || p.lunge ? Math.max(0.8, heat) : heat, golden);
+        trail.update(actor, t, hit || p.lunge || blasting ? Math.max(0.8, heat) : heat, golden);
         if (hit) splash.clear();
         else splash.update(onBody, t, waterDepth(), Math.min(1, heat), golden);
       }
       energy(actor, t, gone ? 0 : heat, golden);
       actor.setHeat(gone ? 0 : heat, golden);
       aura(actor.root, t, vanished ? 0 : state.superTime, 0);
-      const blast = p.real - p.blast;
-      const finisher = hit?.combo && hit.time > 1.95 ? hit.time - 1.95 : 99;
-      power(actor, p.real, 0, blast >= 0 && blast < 1 ? blast : 99, finisher, golden && !vanished);
+      power(actor, golden && !vanished);
+      actor.bone('Spine').getWorldPosition(spot);
+      blast(spot, p.real - p.blast, t);
 
       ghosts(p, actor, dt, golden, moving && !hit);
       // A lightning line joins the two ends of a teleport.
-      bolt.visible = !!hit && hit.time > 0.04 && hit.time < 0.24;
+      bolt.visible = !!hit && hit.time > 0.03 && hit.time < 0.2;
       if (bolt.visible) {
         bolt.position.set(p.startX, 1, -p.s);
         bolt.lookAt(target);

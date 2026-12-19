@@ -1,3 +1,5 @@
+// Music and sound effects. Most effects are made with the Web Audio API.
+import { inCombo } from './rules.js';
 // One track for running, one for each boss. Only one plays at a time.
 const track = (file) => Object.assign(new Audio(file), { loop: true, volume: 0 });
 const tracks = { run: track('./music.m4a'), eclipse: track('./phase1.m4a'), doom: track('./phase2.m4a') };
@@ -98,8 +100,8 @@ export function sound(id, beat = 0) {
   if (muted || !context) return;
   const t = context.currentTime;
   if (id === 'ring') return chime(t, beat);
-  if (['launch', 'explosion', 'impact', 'wave', 'defeat'].includes(id)) {
-    const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9 }[id] || 0.88;
+  if (['launch', 'explosion', 'impact', 'wave', 'defeat', 'slam', 'blast'].includes(id)) {
+    const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9, slam: 0.9, blast: 2.2 }[id] || 0.88;
     const src = context.createBufferSource(),
       filter = context.createBiquadFilter(),
       gain = context.createGain();
@@ -140,7 +142,7 @@ export function sound(id, beat = 0) {
       heal: 590,
       bounce: 190,
       pattern: 784,
-      hit: [103, 215, 157, 268, 81][beat],
+      hit: [103, 130, 157, 190, 70, 150][beat],
     }[id] || 330;
   osc.type = beat === 4 ? 'sine' : id === 'hurt' ? 'sawtooth' : 'triangle';
   osc.frequency.setValueAtTime(freq, t);
@@ -160,7 +162,7 @@ let hum, humGain, filterFX, air, noise, engine, level, pan, echo;
 export function ambience(p) {
   if (!context) return;
   const on = p && !muted,
-    slow = p && (p.real < p.slowUntil || p.real - p.combo < 2.3),
+    slow = p && (p.real < p.slowUntil || inCombo(p)),
     drone = p && p.objects.find((o) => o.type === 'drone' && !o.gone && o.s > p.s && o.s - p.s < 45);
   const set = (param, v) => param.setTargetAtTime(v, context.currentTime, 0.065);
   set(humGain.gain, on && p.superLeft > 0 ? 0.045 : 0);

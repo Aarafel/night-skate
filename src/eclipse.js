@@ -16,7 +16,8 @@ export async function eclipse(scene) {
   scene.add(root);
   model.scale.multiplyScalar(0.066);
   model.updateMatrixWorld(true);
-  const bones = {};
+  const bones = {},
+    skins = [];
   model.traverse((n) => {
     if (n.isMesh) {
       n.frustumCulled = false;
@@ -24,6 +25,7 @@ export async function eclipse(scene) {
       n.material.emissive.setHex(0x2a1038);
       outline(n.material, 'vec3(1.,.35,1.)', 2.2, 1.7);
       n.material.fog = false;
+      skins.push(n.material);
     }
     if (n.isBone) bones[n.name.replace(/_\d+$/, '')] = n;
   });
@@ -142,7 +144,8 @@ export async function eclipse(scene) {
       }
     }
     // Plant the lowest toe in rig space. The course controller supplies the jump height.
-    clips.sample('hit', reaction);
+    if (motion?.limp > 0.02) clips.sample('Blown Back', 0.12 + 0.6 * motion.limp, Math.min(1, motion.limp * 2));
+    else clips.sample('hit', reaction);
     root.updateMatrixWorld(true);
     let low = Infinity;
     for (const bone of feet)
@@ -153,5 +156,7 @@ export async function eclipse(scene) {
     );
   }
   root.visible = false;
-  return { root, pose, chest: bones.Spine, neck: bones.Head };
+  // Turn white for a moment when he is hit.
+  const flash = (k) => skins.forEach((m) => m.emissive.setRGB(0.16 + 1.3 * k, 0.06 + 1.1 * k, 0.22 + 1.2 * k));
+  return { root, pose, flash, chest: bones.Spine, neck: bones.Head };
 }

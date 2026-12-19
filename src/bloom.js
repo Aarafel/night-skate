@@ -22,6 +22,7 @@ export function createBloom(renderer) {
     snap: { value: 0 },
     sun: { value: new THREE.Vector2() },
     rays: { value: 0 },
+    dark: { value: 0 },
     rayTint: { value: mood.ray },
   };
   const threshold = new THREE.ShaderMaterial({
@@ -39,7 +40,7 @@ export function createBloom(renderer) {
     vertexShader,
     uniforms,
     fragmentShader: `
-    varying vec2 v;uniform sampler2D frame,bright;uniform float clock,speed,control,snap,rays;uniform vec2 sun;uniform vec3 rayTint;
+    varying vec2 v;uniform sampler2D frame,bright;uniform float clock,speed,control,snap,rays,dark;uniform vec2 sun;uniform vec3 rayTint;
     float grain(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
     void main(){
       vec3 color=texture2D(frame,v).rgb;
@@ -74,6 +75,8 @@ export function createBloom(renderer) {
  float gold=smoothstep(.04,.29,color.r-color.b)*smoothstep(.06,.44,color.g);
  color=mix(color,luminance*vec3(.58,.86,1.1),control*.88*(1.-gold));
  color+=control*.12*(texture2D(frame,v+p*.012*sin(clock*26.+16.*r)).rgb-color)*smoothstep(.18,.55,r);
+      // Chaos Blast: only the bright light stays visible.
+      color*=mix(1.,.16+.9*smoothstep(.35,1.,max(color.r,color.g)),dark);
       color+=snap*vec3(.48,.075,.018)*smoothstep(.15,.65,r);
       color=max(vec3(0.),color-vec3(.003,.003,.002));
  color*=vec3(1.06,1.03,1.08);
@@ -91,7 +94,7 @@ export function createBloom(renderer) {
   const size = new THREE.Vector2(),
     toSun = new THREE.Vector3(),
     look = new THREE.Vector3();
-  return (scene, view, time, speed, control, snap) => {
+  return (scene, view, time, speed, control, snap, dark) => {
     renderer.getDrawingBufferSize(size);
     full.setSize(size.x, size.y);
     lights.setSize(Math.ceil(size.x / 4), Math.ceil(size.y / 4));
@@ -99,6 +102,7 @@ export function createBloom(renderer) {
     uniforms.speed.value = speed;
     uniforms.control.value = Math.min(1, control * 4);
     uniforms.snap.value = snap;
+    uniforms.dark.value = dark;
     // Find the moon on the screen. Fade the shafts when the camera looks away.
     toSun.copy(sunDirection).multiplyScalar(150).add(view.position).project(view);
     uniforms.sun.value.set(toSun.x * 0.5 + 0.5, toSun.y * 0.5 + 0.5);

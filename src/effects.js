@@ -53,6 +53,30 @@ export function createEffects(scene) {
     return { m, life: 0, size: 1 };
   });
   let nextStar = 0;
+  // Slash: a bright curved stroke that follows the kick.
+  const arcs = Array.from({ length: 3 }, () => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.72, 1, 48, 1, 0, Math.PI * 1.25),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        uniforms: { age: { value: 0 }, tint: { value: new THREE.Color() } },
+        vertexShader: `varying vec2 at; void main(){ at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+        fragmentShader: `varying vec2 at; uniform float age; uniform vec3 tint;
+        void main(){
+          float turn = mod(atan(at.y, at.x) + 6.2832, 6.2832) / 3.927, r = (length(at) - .72) / .28;
+          float head = age * 1.9;                                  // the stroke runs along the curve
+          float stroke = smoothstep(head - .9, head, turn) * step(turn, head) * sin(3.1416 * clamp(turn, 0., 1.));
+          float blade = smoothstep(0., .9, r) * (1. - smoothstep(.93, 1., r));
+          gl_FragColor = vec4(mix(tint, vec3(1.6), blade * blade), stroke * blade * 1.3);
+        }`,
+      }),
+    );
+    m.visible = false;
+    m.renderOrder = 6;
+    scene.add(m);
+    return { m, life: 0 };
+  });
+  let nextArc = 0;
   const flash = new THREE.PointLight(0xffffff, 0, 30, 1.5);
   scene.add(flash);
 
@@ -85,6 +109,16 @@ export function createEffects(scene) {
       w.size = size;
       w.life = 0.55;
     },
+    slash(x, y, z, size, hex, camera) {
+      const s = arcs[nextArc++ % arcs.length];
+      s.m.position.set(x, y, z);
+      s.m.quaternion.copy(camera.quaternion); // Face the camera, with a random tilt.
+      s.m.rotateX(Math.random() - 0.5);
+      s.m.rotateZ(Math.random() * 6);
+      s.m.scale.setScalar(size);
+      s.m.material.uniforms.tint.value.set(hex);
+      s.life = 0.2;
+    },
     flash(x, y, z, size = 2) {
       const s = stars[nextStar++ % stars.length];
       s.m.position.set(x, y, z);
@@ -93,6 +127,11 @@ export function createEffects(scene) {
       s.life = 0.13;
     },
     update(dt, speed) {
+      for (const s of arcs) {
+        s.life -= dt;
+        s.m.visible = s.life > 0;
+        s.m.material.uniforms.age.value = 1 - s.life / 0.2;
+      }
       for (const s of stars) {
         s.life -= dt;
         s.m.visible = s.life > 0;
