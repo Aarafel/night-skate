@@ -8,6 +8,7 @@ import { createGhosts } from './ghosts.js';
 import { createBodyEnergy } from './energy.js';
 import { createSplash } from './splash.js';
 import { waterDepth } from './course.js';
+import { onWall, roundness } from './tunnel.js';
 import { powerEffects } from './power.js';
 import { createBlast } from './blast.js';
 import { KICK, COMBO_BEATS, BLAST_HIT, attackSpot } from './fightMoves.js';
@@ -36,7 +37,9 @@ export async function createPlayer(scene) {
     blast = createBlast(scene),
     bolt = makeBolt(scene);
   const spot = new T.Vector3(),
-    body = new T.Vector3();
+    body = new T.Vector3(),
+    tilt = new T.Quaternion(),
+    forward = new T.Vector3(0, 0, 1);
   let heat = 0,
     flying = 0;
   const clearTrails = () => [wake, trail, splash].forEach((effect) => effect.clear());
@@ -104,6 +107,12 @@ export async function createPlayer(scene) {
         charge: 0, land: 0, brake: 0,
       };
       actor.pose(t, moving && !blasting, p.y > 0.01 && !hit && !blasting, state.boost, false, p.skate, p.turn, 0, state.kick, state);
+      // In the tunnel: move him onto the round wall and tilt him with it.
+      const wall = onWall(p, spot.x, spot.y);
+      if (wall.roll) {
+        actor.root.position.set(wall.x, wall.y, spot.z);
+        actor.root.quaternion.premultiply(tilt.setFromAxisAngle(forward, wall.roll));
+      }
       actor.root.updateMatrixWorld(true);
 
       // Trails grow with the chaos level.
@@ -117,7 +126,7 @@ export async function createPlayer(scene) {
       else {
         wake.update(actor, { ...state, x: body.x, heat: 0 }, t);
         trail.update(actor, t, hit || p.lunge || blasting ? Math.max(0.8, heat) : heat, golden);
-        if (hit) splash.clear();
+        if (hit || roundness(p, p.s) > 0.1) splash.clear();
         else splash.update(onBody, t, waterDepth(), Math.min(1, heat), golden);
       }
       energy(actor, t, gone ? 0 : heat, golden);

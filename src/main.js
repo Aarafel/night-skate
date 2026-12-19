@@ -6,6 +6,7 @@ import { updateMood } from './mood.js';
 import { setupLighting } from './lighting.js';
 import { createBloom } from './bloom.js';
 import { bridge } from './bridge.js';
+import { createTunnel, onWall } from './tunnel.js';
 import { createEffects } from './effects.js';
 import { createProps } from './props.js';
 import { createPlayer } from './player.js';
@@ -31,6 +32,7 @@ const lighting = setupLighting(scene),
   present = createBloom(renderer),
   effects = createEffects(scene),
   props = createProps(scene),
+  tunnel = createTunnel(scene),
   view = createCamera();
 const player = await createPlayer(scene),
   bosses = await createBosses(scene, effects);
@@ -61,7 +63,9 @@ const target = new T.Vector3(),
 // The rules call this when something happens. It plays the sound and the effect.
 function event(id, beat) {
   sound(id, beat);
-  const { x, speed } = state,
+  // `floor` is the height of the ground under him. It is only above 0 on the tunnel wall.
+  const { x, y: floor } = onWall(state, state.x, 0),
+    { speed } = state,
     z = -state.s;
   if (id === 'hit') {
     // beat 0: spear, 1 to 3: kicks, 4: the last and heaviest hit, 5: a quick punch.
@@ -80,32 +84,32 @@ function event(id, beat) {
       effects.burst(state.endX, 0.3, z - 2, 0x9a8f88, 60, 9, 0.16, speed);
     }
   } else if (id === 'blast') {
-    effects.burst(x, 2, z - 2, 0xffd060, 120, 26, 0.18, speed);
+    effects.burst(x, floor + 2, z - 2, 0xffd060, 120, 26, 0.18, speed);
     view.shake(1.6);
     freeze = 0.08;
   } else if (id === 'hurt') {
     view.shake(1);
-    effects.burst(x, 1, z, 0xffc531, 26, 6, 0.1, speed);
+    effects.burst(x, floor + 1, z, 0xffc531, 26, 6, 0.1, speed);
   } else if (id === 'impact') {
     view.shake(0.45);
     const safe = state.attack?.safe;
     effects.burst(safe === undefined ? x * 0.3 : -Math.sign(safe || 1) * 4, 0.4, z - 3, 0xff4a1c, 40, 10, 0.13, speed * 0.7);
-  } else if (id === 'perfect') effects.ring(x, 0.12, z, 0x7df3ff, 5);
+  } else if (id === 'perfect') effects.ring(x, floor + 0.12, z, 0x7df3ff, 5);
   else if (id === 'charge') {
-    effects.ring(x, 0.12, z, 0xff6a2c, 6);
+    effects.ring(x, floor + 0.12, z, 0xff6a2c, 6);
     view.shake(0.2);
   } else if (id === 'bounce') {
-    effects.burst(x + Math.sign(x) * 0.8, 0.8, z, 0x8fe8ff, 24, 7, 0.07, speed);
+    effects.burst(x + Math.sign(x) * 0.8, floor + 0.8, z, 0x8fe8ff, 24, 7, 0.07, speed);
     view.shake(0.25);
   } else if (id === 'pattern') {
-    effects.ring(x, 0.2, z, 0xffd050, 6);
-    effects.burst(x, 1.2, z, 0xffd050, 26, 6, 0.07, speed);
+    effects.ring(x, floor + 0.2, z, 0xffd050, 6);
+    effects.burst(x, floor + 1.2, z, 0xffd050, 26, 6, 0.07, speed);
   } else if (id === 'heal') {
-    effects.ring(x, 0.2, z, 0x59f08a, 5);
-    effects.burst(x, 1, z, 0x59f08a, 30, 5, 0.08, speed);
+    effects.ring(x, floor + 0.2, z, 0x59f08a, 5);
+    effects.burst(x, floor + 1, z, 0x59f08a, 30, 5, 0.08, speed);
   } else if (id === 'surge') {
-    effects.ring(x, 0.2, z, 0xffd050, 16);
-    effects.burst(x, 1.2, z, 0xffd050, 90, 13, 0.12, speed);
+    effects.ring(x, floor + 0.2, z, 0xffd050, 16);
+    effects.burst(x, floor + 1.2, z, 0xffd050, 90, 13, 0.12, speed);
     view.shake(0.8);
   } else if (id === 'explosion') {
     view.shake(0.35);
@@ -116,8 +120,8 @@ function event(id, beat) {
     freeze = 0.2;
     view.shake(1.2);
   } else if (id === 'gate') {
-    effects.ring(x, 2, z, 0xffe080, 7, false);
-    effects.burst(x, 2, z, 0xffd050, 40, 9, 0.1, speed);
+    effects.ring(x, floor + 2, z, 0xffe080, 7, false);
+    effects.burst(x, floor + 2, z, 0xffd050, 40, 9, 0.1, speed);
   }
 }
 
@@ -134,8 +138,10 @@ function simulate(dt) {
   for (const o of state.objects)
     if (o.gone && !o.shown) {
       o.shown = true;
-      effects.burst(o.x, 1.4, -o.s, o.type === 'drone' ? 0xff8a30 : 0xff5a30, 34, 9, 0.14, state.speed * 0.8);
-      effects.flash(o.x, 1.5, -o.s, 2.2);
+      const at = onWall(state, o.x, 1.4, o.s);
+      if (o.type === 'capsule') continue;
+      effects.burst(at.x, at.y, -o.s, o.type === 'drone' ? 0xff8a30 : 0xff5a30, 34, 9, 0.14, state.speed * 0.8);
+      effects.flash(at.x, at.y, -o.s, 2.2);
     }
   if (state.stage !== before) playTrack(stageId(state));
   if (state.result) {
@@ -174,7 +180,8 @@ function draw(dt) {
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, boss, mode, finish);
   lighting(view.camera, p, clock, info.heat, info.golden);
-  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat);
+  const inside = tunnel(p, clock, info.body, info.heat, info.golden);
+  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat, inside);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
   // The world goes dark while he gathers the Chaos Blast.
   const gather = (p.real - p.blast) / BLAST_HIT;
@@ -187,9 +194,13 @@ function drawSpear(p) {
   const a = p.spear;
   spear.visible = !!a;
   if (!a) return;
-  if (a.target) goal.set(a.target.x, 1.5, -a.target.s);
+  const from = onWall(p, a.x + 0.5, a.y);
+  if (a.target) {
+    const at = onWall(p, a.target.x, 1.5, a.target.s);
+    goal.set(at.x, at.y, -a.target.s);
+  }
   else goal.copy(target);
-  spear.position.set(a.x + 0.5, a.y, -p.s - 0.8).lerp(goal, Math.min(1, a.age / 0.3));
+  spear.position.set(from.x, from.y, -p.s - 0.8).lerp(goal, Math.min(1, a.age / 0.3));
   spear.lookAt(goal);
 }
 
@@ -198,7 +209,10 @@ function drawMarker(p) {
   marker.visible = !!aim;
   if (!aim) return;
   if (aim === p.boss) marker.position.copy(target);
-  else marker.position.set(aim.x, 1.55, -aim.s);
+  else {
+    const at = onWall(p, aim.x, 1.55, aim.s);
+    marker.position.set(at.x, at.y, -aim.s);
+  }
   marker.quaternion.copy(view.camera.quaternion);
   marker.rotateZ(clock * 3);
   // Grow with distance, so it stays easy to see.

@@ -275,7 +275,10 @@ export function bridge(scene) {
   road.rotation.x = -Math.PI / 2;
   scene.add(road);
   let last = -1;
-  return (renderer, camera, t, body, hot, s, heat) => {
+  // `inside`: deep in the tunnel the city and the mirror are hidden, so do not draw them.
+  return (renderer, camera, t, body, hot, s, heat, inside) => {
+    city.visible = copy.visible = road.visible = !inside;
+    if (inside) return;
     const lap = Math.floor((s - 60) / PERIOD);
     city.position.z = -lap * PERIOD;
     copy.position.z = -(lap + 1) * PERIOD;

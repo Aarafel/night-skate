@@ -3,7 +3,7 @@
 import { cadence } from './skating.js';
 import { KICK, CONTACT, COMBO_BEATS, COMBO_TIME, COMBO_DAMAGE, RUSH_HITS, RUSH_TIME, RUSH_DAMAGE, BLAST_HIT, BLAST_TIME, BLAST_DAMAGE } from './fightMoves.js';
 import { BOSSES, startAttack, stepAttack, rivalSpot } from './attacks.js';
-import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
+import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT, tunnelOf, WALL_LIMIT } from './course.js';
 import { extendRings, resetRings, PATTERN_BONUS } from './rings.js';
 
 export const STAGES = [
@@ -19,6 +19,7 @@ export const SUPER_TIME = 20;
 export const COST = { spear: 5, control: 35 };
 export const MAX_HP = 5;
 export const DASH = { distance: LANE, rate: 15, guardEvery: 0.6, guard: 0.26 };
+export const LASER_GAP = 2.9; // Half the width of the gap in a laser gate.
 export const RINGS_PER_HEAL = 100;
 // Homing attack: flight time, reach in metres, boss hits per jump, seconds until the boss can be hit again.
 export const HOMING = { time: 0.2, reach: 34, bossHits: 3, bossDamage: 3, bossRest: 5 };
@@ -69,6 +70,7 @@ function enterStage(p, index) {
   p.stageAge = 0;
   p.stageStart = p.s;
   p.objects = layout(stageId(p), p.s + SEGMENT);
+  p.tunnel = tunnelOf(stageId(p), Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT);
   resetRings(p, Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT - (p.s ? 0 : SEGMENT));
   p.attack = p.homing = null;
   p.lunge = p.chain = p.bossReady = 0;
@@ -347,7 +349,10 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   const dash = p.push * ease(DASH.rate);
   p.push = Math.abs(p.push) < 0.02 || combo ? 0 : p.push - dash;
   const wanted = p.x + p.vx * dt + dash;
-  p.x = clamp(wanted, -ROAD, ROAD);
+  // Inside the tunnel he can skate up the walls.
+  const inside = p.tunnel ? clamp(Math.min(p.s - p.tunnel.start - 8, p.tunnel.end - 8 - p.s) / 24, 0, 1) : 0;
+  const limit = ROAD + (WALL_LIMIT - ROAD) * inside;
+  p.x = clamp(wanted, -limit, limit);
   if (wanted !== p.x && Math.abs(p.push) > 0.4) {
     // Dashing into the wall: bounce back a little and lose 3% speed.
     p.push = -Math.sign(wanted) * 1.5;
@@ -405,6 +410,7 @@ function touchObjects(p, world, fx) {
     if (o.gone || o === p.homing?.target) continue;
     const d = o.s - p.s;
     if (o.type === 'mover') o.x = LANE * Math.sin(p.time * 1.7 + o.id);
+    if (o.type === 'laser') o.x = o.home + 1.4 * Math.sin(p.time * 1.6 + o.id); // The gap moves.
     if (o.hit || d > 1 || d < -2) continue;
     const near = Math.abs(o.x - p.x);
     if (o.type === 'pad') {
@@ -413,6 +419,19 @@ function touchObjects(p, world, fx) {
       p.speed += 14;
       addChaos(p, 14);
       fx('charge');
+      continue;
+    }
+    if (o.type === 'capsule') {
+      if (near > 2) continue;
+      o.hit = true;
+      o.gone = p.real;
+      heal(p, 2, fx);
+      continue;
+    }
+    if (o.type === 'laser') {
+      if (d > 0.2) continue;
+      o.hit = true;
+      if (near > LASER_GAP && !isGuarded(p)) hurt(p, fx);
       continue;
     }
     const touching =
@@ -549,7 +568,7 @@ function releaseBlast(p, dt, fx) {
   p.superLeft = 0;
   p.superEnd = p.real;
   p.chaos = 34;
-  for (const o of p.objects) if (!o.gone && o.type !== 'pad' && o.s > p.s && o.s < p.s + 90) smash(p, o, () => {});
+  for (const o of p.objects) if (!o.gone && !['pad', 'capsule'].includes(o.type) && o.s > p.s && o.s < p.s + 90) smash(p, o, () => {});
   fx('blast');
   if (p.boss) damage(p, BLAST_DAMAGE, fx, 4);
 }

@@ -21,6 +21,11 @@ const PATTERNS = {
   spiral: (x) => [...Array(12)].map((_, i) => [10 + i * 4, x + 1.5 * Math.sin(i * 0.9), 1.9 + 1.1 * Math.cos(i * 0.9)]),
   // Wide curves over the whole road.
   wave: (x, next, side) => [...Array(11)].map((_, i) => [6 + i * 7, side * LANE * Math.sin(i * 0.62), 1]),
+  // Up the round wall of the tunnel and back down.
+  corkscrew: (x, next, side) => [...Array(13)].map((_, i) => {
+    const u = i / 12, top = side * 12.6;
+    return [4 + i * 5.8, u < 0.6 ? x + (top - x) * smooth(u / 0.6) : top + (next - top) * smooth((u - 0.6) / 0.4), 1];
+  }),
   // High rings after the drones: reach them by bouncing off the last one.
   sky: (x, next) => [[6, x, 1], [12, x, 1], [18, x, 1], ...[0, 1, 2, 3].map((i) => [54 + i * 5, LANES[2] + (next - LANES[2]) * (i / 3), 2.6 - 0.2 * i])],
 };
@@ -33,6 +38,9 @@ const FITS = {
   block: ['line', 'spiral', 'zigzag'],
   mover: ['line', 'zigzag'],
   pad: ['line', 'dash'],
+  laser: ['line'],
+  capsule: ['corkscrew'],
+  tunnel: ['corkscrew'],
 };
 
 // Add patterns until the list reaches 180 m ahead of the player.
@@ -41,11 +49,11 @@ export function extendRings(p) {
     const segment = p.ringSegment++,
       start = segment * SEGMENT;
     const here = p.objects.filter((o) => o.s >= start && o.s < start + SEGMENT);
-    const kind = here.length > 1 && here[0].type === 'drone' ? 'drones' : here[0]?.type || '';
+    const kind = here.length > 1 && here[0].type === 'drone' ? 'drones' : here[0]?.type || (p.tunnel && start >= p.tunnel.start && start < p.tunnel.end - 60 ? 'tunnel' : '');
     const choices = FITS[kind].filter((name) => name !== p.lastPattern || FITS[kind].length === 1);
     const name = choices[Math.floor(Math.random() * choices.length)];
     p.lastPattern = name;
-    const spots = PATTERNS[name](laneOf(segment), laneOf(segment + 1), Math.random() < 0.5 ? -1 : 1);
+    const spots = PATTERNS[name](laneOf(segment), laneOf(segment + 1), kind === 'capsule' ? Math.sign(here[0].x) : Math.random() < 0.5 ? -1 : 1);
     const group = { size: spots.length, caught: 0 };
     spots.forEach(([d, x, y], i) => p.rings3d.push({ s: start + d, x, y, group, step: i, value: i === spots.length - 1 ? 5 : 1, taken: 0 }));
   }

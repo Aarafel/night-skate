@@ -20,11 +20,18 @@ for (let i = 1; i < 400; i++) laneOrder.push((laneOrder[i - 1] + 1 + Math.floor(
 export const laneOf = (segment) => LANES[laneOrder[((segment % 400) + 400) % 400]];
 
 // Obstacles for each running stage, one entry per segment.
+// laser: go through the gap. capsule: health, high on the tunnel wall.
 // wall: jump. block: change lane. mover: a block that slides. drone: shoot, jump or dodge.
 const RUNS = {
   run: ['', 'pad', 'block', 'wall', 'drone', 'blocks', 'drones', 'wall', 'mover', 'pad', 'drones', 'blocks', 'wall', 'drones'],
-  flood: ['pad', 'mover', 'drones', 'wall', 'blocks', 'mover', 'pad', 'drones', 'blocks', 'wall', 'mover', 'drones', 'wall', 'mover', 'blocks'],
+  flood: ['pad', 'mover', 'drones', 'wall', 'blocks', 'mover', 'pad', 'laser', '', 'drones', 'laser', 'capsule', 'mover', 'laser', 'blocks'],
 };
+// The second half of the flood stage is a round tunnel (see tunnel.js).
+const TUNNEL_FROM = 7;
+export const WALL_LIMIT = 13.5; // How far up the wall Shadow can go, measured along the wall.
+export function tunnelOf(stage, start) {
+  return stage === 'flood' ? { start: start + TUNNEL_FROM * SEGMENT - 14, end: start + runLength(stage) } : null;
+}
 export function layout(stage, start) {
   const first = Math.ceil(start / SEGMENT);
   const list = [];
@@ -39,6 +46,8 @@ export function layout(stage, start) {
     if (kind === 'pad') add('pad', safe, -5);
     if (kind === 'block') add('block', others[i % 2]);
     if (kind === 'blocks') others.forEach((x) => add('block', x));
+    if (kind === 'laser') add('laser', safe);
+    if (kind === 'capsule') add('capsule', i % 2 ? 12.6 : -12.6, 20);
     if (kind === 'mover') add('mover', others[0]);
     if (kind === 'drone') add('drone', safe);
     if (kind === 'drones') LANES.forEach((x, j) => add('drone', x, j * 9));

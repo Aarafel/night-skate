@@ -2,6 +2,8 @@
 import * as T from 'three';
 import { gateX, GATES } from './course.js';
 import { gateS, stageId } from './rules.js';
+import { LASER_GAP } from './rules.js';
+import { onWall, RADIUS } from './tunnel.js';
 import { phongMaterial } from './phong.js';
 const smooth = T.MathUtils.smoothstep;
 const FAR = 150;
@@ -88,9 +90,32 @@ export function createProps(scene) {
       add(g, new T.PlaneGeometry(3.2, 7), glow(0x1a9dff, 0.22), 0, 0.07, 0).rotation.x = -Math.PI / 2;
     },
   };
+  // A laser gate: short beams all around the tunnel wall, with a gap.
+  build.laser = (g) => {
+    g.userData.beams = Array.from({ length: 30 }, (_, i) => {
+      const arm = new T.Group();
+      arm.rotation.z = (i / 30) * Math.PI * 2;
+      add(arm, box(0.09, 3.1, 0.09), glow(0xff3a24), 0, 1.65 - RADIUS, 0);
+      add(arm, box(0.42, 3.1, 0.02), glow(0xff2010, 0.22), 0, 1.65 - RADIUS, 0);
+      add(arm, box(0.5, 0.3, 0.5), steel, 0, 0.1 - RADIUS, 0);
+      g.add(arm);
+      return arm;
+    });
+    g.userData.edges = [-1, 1].map(() => add(g, new T.SphereGeometry(0.28, 14, 10), glow(0x6dffb0)));
+  };
+  // Health capsule: a green cross inside a glass shell.
+  build.capsule = (g) => {
+    const c = (g.userData.body = new T.Group());
+    g.add(c);
+    const green = glow(0x5dff9a);
+    add(c, box(0.26, 0.8, 0.26), green);
+    add(c, box(0.8, 0.26, 0.26), green);
+    add(c, new T.SphereGeometry(0.78, 24, 16), glow(0x2cff80, 0.22));
+    add(g, new T.CylinderGeometry(0.9, 0.9, 2.6, 24, 1, true), glow(0x2cff80, 0.12), 0, 1.3, 0);
+  };
   build.mover = build.block;
   const pools = {};
-  for (const [type, count] of Object.entries({ block: 5, mover: 3, wall: 3, drone: 9, pad: 2 }))
+  for (const [type, count] of Object.entries({ block: 5, mover: 3, wall: 3, drone: 9, pad: 2, laser: 2, capsule: 1 }))
     pools[type] = Array.from({ length: count }, () => {
       const g = new T.Group();
       build[type](g);
@@ -135,8 +160,32 @@ export function createProps(scene) {
       const g = pools[o.type][(used[o.type] = (used[o.type] || 0) + 1) - 1];
       if (!g) continue;
       g.visible = true;
-      g.position.set(o.x, 0, -o.s);
-      if (o.type === 'mover') g.getObjectByName('rail').position.x = -o.x;
+      const at = onWall(p, o.x, 0, o.s);
+      g.position.set(at.x, at.y, -o.s);
+      g.rotation.z = at.roll;
+      if (o.type === 'mover') {
+        const rail = g.getObjectByName('rail');
+        rail.position.x = -o.x;
+        rail.visible = !at.roll;
+      }
+      if (o.type === 'laser') {
+        g.position.set(0, RADIUS, -o.s);
+        g.rotation.z = 0;
+        const gap = LASER_GAP / RADIUS,
+          centre = o.x / RADIUS;
+        for (const arm of g.userData.beams) {
+          const off = Math.atan2(Math.sin(arm.rotation.z - centre), Math.cos(arm.rotation.z - centre));
+          arm.visible = Math.abs(off) > gap;
+        }
+        g.userData.edges.forEach((m, i) => {
+          const a = centre + (i ? gap : -gap);
+          m.position.set((RADIUS - 0.3) * Math.sin(a), -(RADIUS - 0.3) * Math.cos(a), 0);
+        });
+      }
+      if (o.type === 'capsule') {
+        g.userData.body.position.y = 1.2 + 0.12 * Math.sin(t * 3);
+        g.userData.body.rotation.y = t * 2;
+      }
       if (o.type === 'drone') {
         g.userData.body.position.y = 1.55 + 0.14 * Math.sin(t * 4 + o.id);
         g.userData.body.rotation.set(0.12, 0, 0.1 * Math.sin(t * 3 + o.id));
@@ -146,15 +195,17 @@ export function createProps(scene) {
     }
     const escape = stageId(p) === 'escape';
     small.count = large.count = 0;
+    const me = onWall(p, p.x, p.y + 0.9);
     for (const r of escape ? [] : p.rings3d) {
       const d = r.s - p.s,
         since = r.taken ? p.real - r.taken : 0;
       if (d > FAR - 10 || (!r.taken && d < -3) || since > 0.16) continue;
       const mesh = r.value > 1 ? large : small;
       if (mesh.count >= mesh.instanceMatrix.count) continue;
-      ring.position.set(r.x, r.y + 0.07 * Math.sin(r.step + t * 4), -r.s);
+      const at = onWall(p, r.x, r.y + 0.07 * Math.sin(r.step + t * 4), r.s);
+      ring.position.set(at.x, at.y, -r.s);
       // A collected ring flies into Shadow and shrinks.
-      if (r.taken) ring.position.lerp(body.set(p.x, p.y + 0.9, -p.s), Math.min(1, since / 0.12));
+      if (r.taken) ring.position.lerp(body.set(me.x, me.y, -p.s), Math.min(1, since / 0.12));
       ring.rotation.y = t * 3 + r.step * 0.45;
       ring.scale.setScalar((r.value > 1 ? 1.5 : 1) * (1 - smooth(d, 110, FAR - 10)) * (r.taken ? 1 - 0.8 * (since / 0.16) : 1));
       ring.updateMatrix();

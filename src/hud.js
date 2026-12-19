@@ -61,7 +61,7 @@ function hint(p) {
   }
   const o = p.objects.find((q) => !q.gone && !q.hit && q.s > p.s && q.s - p.s < p.speed * 1.5);
   if (!o) return null;
-  return [{ wall: 'SPACE   JUMP', drone: 'V  OR  CLICK   CHAOS SPEAR', pad: 'BOOST PAD' }[o.type] || 'A / D   CHANGE LANE', cyan];
+  return [{ wall: 'SPACE   JUMP', drone: 'V  OR  CLICK   CHAOS SPEAR', pad: 'BOOST PAD', laser: 'A / D   GO THROUGH THE GAP', capsule: 'HEALTH HIGH ON THE WALL' }[o.type] || 'A / D   CHANGE LANE', cyan];
 }
 
 function chaosBar(p) {

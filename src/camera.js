@@ -2,6 +2,7 @@
 // turns, and frames the big moments: boss entrances, combos and the finish.
 import * as T from 'three';
 import { level, inBlast } from './rules.js';
+import { onWall } from './tunnel.js';
 import { cameraShot, BLAST_HIT } from './fightMoves.js';
 const { smoothstep: smooth, lerp, clamp } = T.MathUtils;
 
@@ -11,7 +12,7 @@ export function createCamera() {
     look = new T.Vector3(), // what it looks at
     fightCentre = new T.Vector3(),
     point = new T.Vector3();
-  let x = 0, pull = 7, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
+  let x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -114,6 +115,15 @@ export function createCamera() {
         blendEye(k, p.x + 4.4 * Math.sin(angle), lerp(2.4, 0.8, smooth(finish, 0, 3)), z + 4.4 * Math.cos(angle));
         blendLook(k, p.x, 1.35, z);
       }
+      // In the tunnel the camera climbs the wall together with Shadow.
+      const behind = onWall(p, eye.x, eye.y, p.s - 2),
+        ahead = onWall(p, look.x, look.y, p.s);
+      if (behind.roll || ahead.roll) {
+        eye.set(behind.x, behind.y, eye.z);
+        look.set(ahead.x, ahead.y, look.z);
+      }
+      lean += ((behind.roll || 0) - lean) * ease(12);
+      camera.up.set(-Math.sin(lean), Math.cos(lean), 0);
       eye.x = clamp(eye.x, -9.6, 9.6);
       eye.y = Math.max(0.35, eye.y);
       camera.position.copy(eye);

@@ -29,6 +29,8 @@ export function robot(p, skill = 1, memo = {}) {
     const d = o.s - p.s;
     if (o.gone || d < 0 || d > p.speed * 0.8 || o.type === 'pad') continue;
     if (o.type === 'wall') jump = d < p.speed * 0.22;
+    else if (o.type === 'laser') x = o.x;
+    else if (o.type === 'capsule') continue;
     else if (o.type === 'drone') jump ||= Math.abs(o.x - p.x) < 1.5 && d < p.speed * 0.25;
     else if (Math.abs(o.x - p.x) < 2.5) x = o.x > 0 ? o.x - 4.4 : o.x + 4.4;
   }
