@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { ringX, ringS, ringValue, gateX, GATES } from './course.js';
 import { gateS, stageId } from './rules.js';
+import { phongMaterial } from './phong.js';
 const smooth = T.MathUtils.smoothstep;
 const FAR = 150;
 
@@ -98,9 +99,8 @@ export function createProps(scene) {
       return g;
     });
 
-  const gold = new T.MeshStandardMaterial({ color: 0xffbc25, emissive: 0x945403, metalness: 0.5, roughness: 0.22 });
-  const bright = gold.clone();
-  bright.emissive.setHex(0xffa01c);
+  const gold = phongMaterial(0xffb020, 0.45),
+    bright = phongMaterial(0xffb828, 1); // Rings worth five glow more.
   const hoop = new T.TorusGeometry(0.5, 0.085, 10, 36);
   const rings = Array.from({ length: 14 }, () => add(scene, hoop, gold));
 

@@ -55,7 +55,7 @@ export function createAura(scene) {
     if (!halo.visible) return;
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
     halo.position.copy(root.position).addScaledVector(up, 1.14 - 0.43 * curl);
-    const age = CONFIG.pursuit.superSeconds - remaining;
+    const age = CONFIG.superFx.seconds - remaining;
     const pulse = Math.exp(-age * 4);
     const gather = THREE.MathUtils.smoothstep(age, 0, 0.36);
     halo.scale.setScalar(1 + 0.28 * pulse - 0.24 * curl);
@@ -71,7 +71,7 @@ export function createAura(scene) {
     }
     motes.instanceMatrix.needsUpdate = true;
     material.uniforms.clock.value = time;
-    material.uniforms.age.value = CONFIG.pursuit.superSeconds - remaining;
+    material.uniforms.age.value = CONFIG.superFx.seconds - remaining;
     material.uniforms.power.value =
       CONFIG.superFx.halo * (0.78 + 0.6 * pulse) * Math.min(1, remaining * 4);
   };

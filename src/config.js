@@ -1,43 +1,12 @@
+// Numbers that control the look of the game. Game rules live in rules.js.
 export const CONFIG = {
-  samples: 4,
-  chase: {
-    distance: 5.75,
-    height: 3.12,
-    aim: 1.42,
-    follow: 9,
-    fov: 55,
-    tacticalHeight: 6.55,
-    tacticalDistance: 8.35,
-  },
-  road: {
-    base: '#263553',
-    stripe: '#ffc637',
-    edge: '#64eaff',
-    reflection: 0.67,
-    gloss: 72,
-    specular: 0x131b2d,
-  },
-  city: {
-    windowChance: 0.29,
-    fog: 0x1b395c,
-    shaft: 0.13,
-    haze: 0.19,
-    lamp: 3,
-    fill: 1.28,
-    wall: 0x27395b,
-    panel: 0xe7d3a9,
-    trim: 0x71c4e8,
-  },
-  bloom: { threshold: 0.72, strength: 0.27 },
-  shadow: {
-    shoe: 0.86,
-    ankle: 0.62,
-    flame: 0.21,
-    outline: 0.12,
-    rim: 0.69,
-    gloss: 0.21,
-    jetLife: 0.065,
-  },
+  samples: 4, // Anti-aliasing: samples per pixel.
+  city: { fill: 1.28 }, // Strength of the soft light from the sky.
+  bloom: { threshold: 0.72, strength: 0.27 }, // Pixels brighter than the threshold glow.
+  speed: { rays: 13, edge: 0.39, blur: 0.012, intensity: 0.035 }, // Speed lines at the screen edges.
+  // Shadow's model: shoe size, sole flames, outline width, edge light and shine.
+  shadow: { shoe: 0.86, ankle: 0.62, flame: 0.21, outline: 0.12, rim: 0.69, gloss: 0.21, jetLife: 0.065 },
+  // The skating cycle. Angles are in degrees, period is seconds for a left and a right stride.
   motion: {
     lean: 25,
     twist: 15,
@@ -49,46 +18,10 @@ export const CONFIG = {
     kick: 0.68,
     crouch: 0.42,
     compression: 1.28,
-    blend: 29,
+    blend: 29, // How fast a joint moves to its new angle.
   },
-  speed: { rays: 13, edge: 0.39, blur: 0.012, intensity: 0.035 },
-  rings: { near: 1.85, full: 4.1 },
-  hud: { scale: 0.75, shadow: '0 1px 1px #03133166' },
-  reward: { count: 10, seconds: 3.5, speed: 39 },
-  drive: { shadow: 16, sonic: 16.5, tunnel: 30, chargeTime: 0.95, launch: 51, duration: 1.55 },
-  water: {
-    spans: [
-      [410, 744],
-      [850, 914],
-      [1190, 1570],
-      [1660, 1890],
-      [4340, 4510],
-      [4530, 4705],
-    ],
-    spray: 530,
-    cadence: 0.22,
-  },
-  chaos: { capacity: 10, cost: 3, hold: 1.35, decay: 1.75, threshold: 31, cadence: 0.43 },
-  ringVolume: 0.14,
-  pursuit: {
-    kickCost: 20,
-    health: 5,
-    slowCost: 5,
-    superRings: 50,
-    superSeconds: 12,
-    rivalSpeed: 46,
-    superSpeed: 64,
-    dashSpeed: 72,
-    stepDistance: 2.85,
-  },
-  loop: { start: 2688, end: 3168, radius: 9, entry: 32, turns: 2 },
-  superFx: {
-    skating: 30,
-    chaos: 38,
-    drive: 48,
-    vocalGain: 0.54,
-    arcGain: 0.31,
-    skateGain: 0.27,
-    halo: 0.33,
-  },
+  // Strides get quicker between these two speeds, and in water.
+  cadence: { from: 16, to: 39, gain: 0.43, water: 0.22 },
+  water: { spray: 530 }, // Number of water drops in the pool.
+  superFx: { halo: 0.33, seconds: 12 },
 };

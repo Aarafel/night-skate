@@ -9,7 +9,7 @@ export function createCamera() {
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
     point = new T.Vector3();
-  let x = 0, pull = 5.8, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false;
+  let x = 0, pull = 5.8, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -59,7 +59,7 @@ export function createCamera() {
       // Boss entrance: look past Shadow at the boss, low and from the side.
       if (p.boss && p.stageAge < 2.5) {
         const k = smooth(p.stageAge, 0, 0.5) * (1 - smooth(p.stageAge, 1.9, 2.5));
-        blendEye(k, p.x + 2.6, 0.9, z + 3.9);
+        blendEye(k, p.x + (doom ? 4.2 : 2.6), 0.9, z + (doom ? 5 : 3.9));
         blendLook(k, lerp(p.x, target.x, 0.6), doom ? 5 : 1.7, z - 9);
       }
       // Kicks swing to the side. Combos circle around the fight.
@@ -74,8 +74,10 @@ export function createCamera() {
         look.lerp(target, k);
       }
       // Transformation: a quick look at Super Shadow's face.
+      // Skipped when a kick is running, because he is then up at the boss.
       const since = p.real - p.superAt;
-      if (since < 1.1 && !finish) {
+      if (hit) skipCloseUp = p.superAt;
+      if (since < 1.1 && !finish && p.superAt !== skipCloseUp) {
         const k = smooth(since, 0, 0.15) * (1 - smooth(since, 0.7, 1.1));
         blendEye(k, p.x + (p.x > 0 ? -2.6 : 2.6), 1.25, z - 2.6);
         blendLook(k, p.x, 1.25, z);

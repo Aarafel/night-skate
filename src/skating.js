@@ -3,10 +3,10 @@ import { CONFIG } from './config.js';
 import { onWater } from './course.js';
 const motion = CONFIG.motion;
 export function cadence(body) {
-  const pace = THREE.MathUtils.smoothstep(body.speed, CONFIG.drive.shadow, CONFIG.reward.speed);
+  const pace = THREE.MathUtils.smoothstep(body.speed, CONFIG.cadence.from, CONFIG.cadence.to);
   return (
     (body.superTime ? 1.15 : 1) *
-    (1 + pace * CONFIG.chaos.cadence + (onWater() ? CONFIG.water.cadence : 0))
+    (1 + pace * CONFIG.cadence.gain + (onWater() ? CONFIG.cadence.water : 0))
   );
 }
 export function skate({

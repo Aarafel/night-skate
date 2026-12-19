@@ -1,7 +1,7 @@
 // Starts the game, reads the keyboard and mouse, and runs the frame loop:
 // input -> rules (tick) -> 3D scene -> bloom -> HUD.
 import * as T from 'three';
-import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level } from './rules.js';
+import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level, say } from './rules.js';
 import { updateMood } from './mood.js';
 import { setupLighting } from './lighting.js';
 import { createBloom } from './bloom.js';
@@ -14,6 +14,7 @@ import { createCamera } from './camera.js';
 import { screen, ctx, hud } from './hud.js';
 import { start, pause, mute, sound, ambience, playTrack } from './sound.js';
 import { robot } from './robot.js';
+import { nextPart } from './phong.js';
 
 // Address options: ?stage=3 starts at a stage (0 to 4), ?auto lets the robot play, ?fps shows the frame rate.
 const options = new URLSearchParams(location.search);
@@ -123,7 +124,8 @@ function autoPlay() {
   if (ready && !p.attack && p.chaos > 60 && !isSlow(p) && p.boss.count % 4 === 3) command(p, 'KeyX', event);
   if (ready && (p.window > p.time || isSuper(p) || isSlow(p))) command(p, 'KeyF', event);
   if (ready && (p.chaos >= 100 || (isSuper(p) && p.superLeft < 1.5))) command(p, 'KeyE', event);
-  if (p.rings > 40 && p.real - p.shot > 0.8 && !p.attack) command(p, 'KeyV', event);
+  const drone = p.objects.some((o) => o.type === 'drone' && !o.gone && o.s - p.s > 5 && o.s - p.s < 70);
+  if (p.rings > 40 && p.real - p.shot > 0.8 && !p.attack && (p.boss ? ready : drone)) command(p, 'KeyV', event);
 }
 
 function draw(dt) {
@@ -194,6 +196,7 @@ window.onkeydown = (e) => {
   else if (k === 'KeyM') muted = mute();
   else if (k === 'F3') showFps = !showFps;
   else if (k === 'KeyC') view.toggle();
+  else if (k === 'KeyL') say(state, nextPart());
   else if (k === 'KeyR' && mode !== 'menu' && mode !== 'finish') {
     mode = 'menu';
     play();
@@ -253,6 +256,7 @@ function measure(seconds) {
   renderer.setSize(Math.round(1920 * scale), Math.round(1080 * scale), false);
 }
 function frame(now) {
+  requestAnimationFrame(frame); // Ask for the next frame first, so one error cannot stop the game.
   const seconds = Math.max(0, (now - last) / 1000),
     dt = Math.min(0.05, seconds);
   last = now;
@@ -265,7 +269,6 @@ function frame(now) {
   }
   draw(mode === 'paused' ? 0 : dt);
   measure(seconds);
-  requestAnimationFrame(frame);
 }
 if (options.has('debug')) window.game = { read: () => ({ state, mode, clock, fps, scale }), view, scene };
 document.querySelector('#load').remove();

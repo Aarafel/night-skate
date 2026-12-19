@@ -50,7 +50,7 @@ export const isSlow = (p) => p.real < p.slowUntil;
 export const inCombo = (p) => p.real - p.combo < COMBO_TIME;
 export const level = (p) => (isSuper(p) ? 4 : p.chaos >= 67 ? 3 : p.chaos >= 34 ? 2 : 1);
 
-function say(p, text) {
+export function say(p, text) {
   p.notice = text;
   p.noticeUntil = p.real + 1.1;
 }
@@ -179,7 +179,8 @@ export function command(p, key, fx) {
     p.spear = { age: 0, target, x: p.x, y: p.y + 1, s: p.s };
     fx('arc');
   } else if (key === 'KeyF') {
-    if (!fighting || kicking) return;
+    // No kicks while Shadow is still changing into Super Shadow.
+    if (!fighting || kicking || p.real - p.superAt < 1.1) return;
     if (isSlow(p)) {
       p.combo = p.real;
       p.comboHits = 0;
