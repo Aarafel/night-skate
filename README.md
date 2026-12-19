@@ -1,31 +1,83 @@
-# Breakaway
+# Night Skate
 
-A standalone 60-second interactive bridge chase for CSC-317. The original project is separate.
+A 3D skating chase for CSC-317 Computer Graphics. Shadow skates across an endless bridge, beats two bosses and escapes into the sunrise. One run takes about 2 to 4 minutes.
 
-## Play offline
-Extract the entire ZIP. With uv and Python 3.12 already cached, double-click Play.cmd, open http://127.0.0.1:8094 in a WebGL2 browser and press Enter. No npm install or build is required. Keep the terminal open. Ctrl+C stops the server.
+![Night Skate](docs/img/menu.jpg)
 
-## Win
-- 0–20 s. Steer through rings. Small rings give one and large rings give five. Sidestep missile locks, jump the barricade and double-tap Space during the Chaos Ball prompt to teleport into the low drone and return for ten rings. Hits cost ten rings and one health segment. Keep collecting during combat.
-- 20–35 s. Dodge red lanes and jump over waves. Press F after evading to teleport and kick for 20 rings. Drain the first 50 HP. For double lane attacks, steer into the unmarked lane. Double-tap A or D to dash. Jump into a charging opponent for spin damage.
-- 35–40 s. Bank rings on the flooded bridge.
-- 40–55 s. Super activates automatically when you have 50 rings and spends them. Press V once for a spear. Drain the last 75 HP. X slows world time to 15% for three real seconds. Press F during Control for a four-hit combo costing 20 rings. B blasts incoming attacks and knocks Eclipse back. X, B and V each work once per transformation. Combo deals 40, Blast 25, Spear 20 and Super Snap 30. The 60 seconds count world time, followed by a three-second victory camera. Rank rewards health, pickups, evades, combat and gates.
-- 55–60 s. Follow the yellow markers through at least three of four gates. Five hits end the run.
+## Run it
 
-A/D steer, W/S adjust pace before the exit, Space jumps. C switches camera, drag to orbit. Escape pauses, M mutes audio, R restarts, F3 shows frame rate.
+You need a browser with WebGL2 (Chrome, Edge or Firefox) and one local web server. There is nothing to install or build for the game itself.
 
-## Technical notes
-Three.js renders animated GLB rigs and procedural bridge geometry using perspective projection, dynamic lighting, textured materials, a reflected camera view, GLSL water and bloom. Gameplay uses timed attacks and position checks. Run `node --test race.test.mjs` with Node.js LTS.
+- **Windows with uv:** double-click `Play.cmd`. The page opens by itself. `uv` may download Python 3.12 the first time.
+- **Any computer with Python 3:** run `python serve.py` in this folder, then open http://127.0.0.1:8094
+
+Opening `index.html` directly does not work, because browsers block 3D models loaded from `file://`.
+
+## Goal
+
+| Stage | What to do |
+| --- | --- |
+| 1. Moonlight Bridge | Collect rings. They fill the chaos bar, and a fuller bar makes Shadow faster. |
+| 2. Eclipse | Dodge his attacks, then hit back. Below half health he gets faster. |
+| 3. Flood District | The same road under water and heavy rain, with moving crates. |
+| 4. Black Doom | A giant with an eye laser, meteors and a hand slam. |
+| 5. Sunrise | Super Shadow races through the golden gates. |
+
+You have five health points. If you lose, you retry the same stage and the boss is 20% weaker.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| A / D or arrows | Steer. Double-tap to dash |
+| W / S | Faster / slower |
+| Space | Jump. Spinning in the air breaks drones |
+| V or left click | Chaos Spear, costs 5 rings |
+| F | Teleport kick after a clean dodge |
+| X, then F | Chaos Control (slow time), then a four-hit combo |
+| E | Super Shadow when the bar is full. Press again for Chaos Blast |
+| Mouse drag | Turn the camera |
+| C | High or normal camera |
+| L | Show the ring lighting in parts: ambient, diffuse, specular |
+| M, Esc, R, F3 | Mute, pause, restart, frame rate |
+
+Useful for a demo: add `?stage=1` (Eclipse), `?stage=3` (Black Doom) or `?stage=4` (Sunrise) to the address to start there. `?auto=1` lets a robot play.
+
+## Code map
+
+| File | Job |
+| --- | --- |
+| `src/main.js` | Input, the frame loop and what happens on each game event |
+| `src/rules.js`, `attacks.js`, `course.js` | Game rules, boss attacks and the road. No graphics |
+| `src/camera.js` | Third-person camera and cinematic shots |
+| `src/lighting.js`, `mood.js` | Lights, sky, rain, fog and the colours of each stage |
+| `src/phong.js` | Phong lighting written by hand (rings and gates) |
+| `src/bridge.js` | Endless bridge, city, wet road and mirror reflection |
+| `src/bloom.js` | Glow, light shafts and colour grading |
+| `src/player.js`, `shadow.js`, `skating.js`, `combat.js` | Shadow's model, skating and fighting |
+| `src/bosses.js`, `eclipse.js`, `doom.js` | The bosses and how their attacks look |
+| `src/plume.js`, `trails.js`, `wake.js`, `effects.js`, `aura.js` | Chaos trail, lightning, water spray, sparks |
+| `src/props.js` | Rings, crates, walls, drones, boost pads and gates |
+| `src/hud.js`, `sound.js` | 2D display, music and sounds |
+| `src/robot.js` | Robot player for tests and demos |
+
+## Tests
+
+```
+node --test rules.test.mjs
+```
+
+A robot plays the whole game without graphics at different skill levels and frame rates, and checks that it can always be finished. Needs Node.js 22 or newer.
 
 ## Credits
-Music supplied by the team as I Want Out. Verify redistribution permissions for the assets and soundtrack before publishing.
 
-[Eclipse the Darkling](https://sketchfab.com/3d-models/eclipse-the-darkling-dd3bc6f8ad0c4725864046c56f16cf85) by DetexkiModels, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The supplied GLB is renamed eclipse.glb, scaled and animated at runtime.
+- [Three.js](https://threejs.org) 0.169, MIT licence, in `vendor/`
+- [Shadow The Hedgehog](https://sketchfab.com/3d-models/shadow-the-hedgehog-14bd84573d5a437e89dbcd752d5993c1) and [Super Shadow The Hedgehog](https://sketchfab.com/3d-models/super-shadow-the-hedgehog-c55926f7eeab424bac8efed8cb3db076) by HiddenMatrixYT, CC BY 4.0
+- [Eclipse the Darkling](https://sketchfab.com/3d-models/eclipse-the-darkling-dd3bc6f8ad0c4725864046c56f16cf85) by DetexkiModels, CC BY 4.0
+- [Black Doom](https://sketchfab.com/3d-models/black-doom-sonic-x-shadow-generations-febd19a132d44a438f311ef7a033dac2) by Guilherme Navarro, CC BY 4.0
+- Kick and hit movements sampled from Adobe Mixamo animations
+- Music and some sounds come from existing recordings and a [reference video](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s). We do not own them. They are here for a class project only.
+- Shadow, Eclipse and Black Doom are characters owned by SEGA. This is a non-commercial student project.
+- AI assistants (Gemini, Codex and Claude) were used to write and test code.
 
-[Shadow The Hedgehog](https://sketchfab.com/3d-models/shadow-the-hedgehog-14bd84573d5a437e89dbcd752d5993c1) by [HiddenMatrixYT](https://sketchfab.com/HiddenMatrixYT). The supplied GLB lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The file is included unchanged as `shadow.glb`. Runtime changes include scaling, lighting, skate jets and procedural poses. Three.js and its GLTFLoader and BufferGeometryUtils modules are version 0.169.0, distributed under `vendor/LICENSE.txt`.
-
-[Super Shadow The Hedgehog](https://sketchfab.com/3d-models/super-shadow-the-hedgehog-c55926f7eeab424bac8efed8cb3db076) by HiddenMatrixYT. The supplied GLB lists CC BY 4.0. Runtime changes align the rest pose and add procedural animation and lighting. The team supplied ring.mp3 and the video used for snap.mp3. Arc and surge use excerpts from [the reference clip](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s) at 2m04–2m12 with some underlying music. 
-
-Adobe Mixamo Flying Kick, Roundhouse Kick, Mma Kick, Spin Flip Kick and Hit Reaction on X Bot, sampled in Blender 4.5 LTS. The game maps sampled limb directions to the supplied rigs using src/combat.js. The kick uses the first 28 poses and the reaction uses the upper body. The combo adds trimmed limb samples in src/strikes.js with contact near 44% of each clip. The raw FBX files and X Bot mesh are excluded.
-
-
+The models were scaled, relit and animated in code. Their files are unchanged apart from their names.

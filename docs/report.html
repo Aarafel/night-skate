@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Night Skate: CSC-317 Final Project Report</title>
+<style>
+  @page { size: A4; margin: 19mm 19mm 18mm; }
+  body { font: 10.8pt/1.5 Georgia, 'Times New Roman', serif; color: #1a1d26; margin: 0; }
+  h1, h2, h3, th, figcaption { font-family: 'Segoe UI', Arial, sans-serif; }
+  h1 { font-size: 34pt; margin: 0 0 2mm; letter-spacing: -0.5px; }
+  h2 { font-size: 16pt; margin: 8mm 0 2.5mm; padding-bottom: 1mm; border-bottom: 1.5pt solid #d9472b; break-after: avoid; }
+  h3 { font-size: 11.8pt; margin: 5mm 0 1mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.6pt; break-inside: avoid; }
+  th, td { text-align: left; vertical-align: top; padding: 1.5mm 2mm; border-bottom: 0.5pt solid #c4c8d2; }
+  th { border-bottom: 1pt solid #1a1d26; font-size: 9pt; }
+  figure { margin: 3mm 0 4mm; break-inside: avoid; }
+  figure img { width: 100%; display: block; }
+  figcaption { font-size: 8.6pt; color: #4c5263; margin-top: 1.2mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .two figure { margin: 1mm 0 3mm; }
+  pre { font: 8.6pt/1.42 Consolas, monospace; background: #f3f4f7; padding: 2.5mm 3mm; margin: 2mm 0 3.5mm; white-space: pre-wrap; break-inside: avoid; }
+  code { font: 9.2pt Consolas, monospace; }
+  .fill { background: #ffe96b; padding: 0 1mm; }
+  .sub { font: 13pt 'Segoe UI', Arial, sans-serif; color: #4c5263; margin-bottom: 6mm; }
+  .cover img { margin-bottom: 8mm; }
+  .page { break-before: page; }
+</style>
+
+<section class="cover">
+  <figure><img src="img/menu.jpg" alt="Title screen"></figure>
+  <h1>Night Skate</h1>
+  <p class="sub">CSC-317 Computer Graphics, Final Project Report<br>December 2026</p>
+  <h2>1. Game title and team members</h2>
+  <table>
+    <tr><th>Name</th><th>Student ID</th><th>Role</th></tr>
+    <tr><td><span class="fill">[Your full name]</span></td><td><span class="fill">[ID]</span></td><td><span class="fill">[Role]</span></td></tr>
+    <tr><td><span class="fill">[Teammate]</span></td><td><span class="fill">[ID]</span></td><td><span class="fill">[Role]</span></td></tr>
+    <tr><td><span class="fill">[Teammate]</span></td><td><span class="fill">[ID]</span></td><td><span class="fill">[Role]</span></td></tr>
+  </table>
+  <p>Source code: <span class="fill">[GitHub link]</span>. Demo video: <span class="fill">[video link]</span>.</p>
+</section>
+
+<section class="page">
+<h2>2. Tools and frameworks</h2>
+<table>
+  <tr><th>Tool</th><th>Used for</th></tr>
+  <tr><td>Three.js 0.169 on WebGL2</td><td>Scene, camera, loading 3D models, standard materials, shadow maps</td></tr>
+  <tr><td>GLSL</td><td>Our own shaders: Phong lighting, sky, wet road, glow, light beams, trails, waves, meteors</td></tr>
+  <tr><td>JavaScript modules, HTML canvas</td><td>Game rules, camera logic, painted textures, the 2D display</td></tr>
+  <tr><td>Web Audio and HTML audio</td><td>Music for each stage and sound effects</td></tr>
+  <tr><td>Node.js test runner</td><td>Automatic tests of the game rules</td></tr>
+  <tr><td>Git</td><td>Version control</td></tr>
+  <tr><td>AI assistants (Gemini, Codex, Claude)</td><td>Writing and testing code, and drafting this report</td></tr>
+</table>
+<p>The game needs no build step. The browser loads the source files directly, so the code in the repository is exactly the code that runs.</p>
+
+<h2>3. Overview, story and objective</h2>
+<p>Shadow skates across a bridge at night. His rival Eclipse blocks the way, a storm floods the road, and the giant Black Doom waits behind it. The objective is simple: <b>reach the sunrise alive</b>. A full run takes about two to four minutes.</p>
+<table>
+  <tr><th>Stage</th><th>What the player does</th><th>Look</th></tr>
+  <tr><td>1. Moonlight Bridge</td><td>Collects rings, avoids crates, barriers and drones</td><td>Blue night, dry road</td></tr>
+  <tr><td>2. Eclipse (boss)</td><td>Dodges five kinds of attack, strikes back</td><td>Purple, lunar eclipse</td></tr>
+  <tr><td>3. Flood District</td><td>Same idea with moving crates, at higher speed</td><td>Green, heavy rain, flooded road</td></tr>
+  <tr><td>4. Black Doom (boss)</td><td>Jumps a laser, avoids meteors and a giant hand</td><td>Red sky, embers</td></tr>
+  <tr><td>5. Sunrise</td><td>Races through golden gates as Super Shadow</td><td>Gold, strong light beams</td></tr>
+</table>
+<p><b>The main idea is risk and speed.</b> Rings fill a chaos bar. A fuller bar makes Shadow faster (28, then 37, then 47 metres per second), makes his trail grow, and unlocks stronger moves. Every hit takes some of it away. At a full bar the player can become Super Shadow at 62 metres per second.</p>
+<p>Both bosses change below half health: they attack faster and use new patterns. Attacks after the first three are chosen at random, so two runs are never the same. A player who loses repeats only that stage, and the boss becomes 20% weaker.</p>
+
+<h3>Controls</h3>
+<table>
+  <tr><th>Input type</th><th>Action</th></tr>
+  <tr><td>Keyboard, held</td><td>A / D steer, W / S change speed</td></tr>
+  <tr><td>Keyboard, double tap</td><td>A / D dash</td></tr>
+  <tr><td>Keyboard, press</td><td>Space jump, V spear, F kick, X slow time, E Super Shadow, C camera, L lighting view</td></tr>
+  <tr><td>Mouse click</td><td>Throw a spear, press buttons</td></tr>
+  <tr><td>Mouse drag</td><td>Turn the camera around Shadow</td></tr>
+</table>
+
+<h2>4. Graphics techniques</h2>
+<h3>4.1 Lighting</h3>
+<p>The scene has four lights (<code>src/lighting.js</code>). A hemisphere light gives soft light from sky and ground. A directional light acts as the moon and casts soft shadows through a 1024 x 1024 shadow map. A second directional light shines from ahead and draws a bright edge on the characters. A red point light near Shadow's shoes gets stronger as he speeds up.</p>
+<p>The rings and gates use <b>Phong lighting written by hand</b> in <code>src/phong.js</code>. The colour of each pixel is the sum of three parts:</p>
+<pre>float diffuse  = max(dot(N, L), 0.);                  // surface faces the light
+vec3  R        = reflect(-L, N);                      // light ray after it bounces
+float specular = pow(max(dot(R, V), 0.), shininess);  // bounce meets the eye</pre>
+<p>Here <code>N</code> is the direction the surface faces, <code>L</code> points to the light and <code>V</code> points to the camera. Pressing L during the game shows each part alone, as in Figure 1. Characters, crates and drones use the physically based material of Three.js, which describes a surface by roughness and metalness.</p>
+<figure><img src="img/phong.jpg" alt="Four views of the lighting parts"><figcaption>Figure 1. The same scene with full Phong lighting (top left), ambient only (top right), diffuse only (bottom left) and specular only (bottom right). Only the rings change.</figcaption></figure>
+
+<h3>4.2 Camera and transformations</h3>
+<p>Every point goes through three matrices: <b>model</b> (place the object in the world), <b>view</b> (move the world in front of the camera) and <b>projection</b> (make distant things smaller). In the hand-written shaders this is visible as <code>projectionMatrix * viewMatrix * modelMatrix * position</code>.</p>
+<p>The third-person camera (<code>src/camera.js</code>) sits on a circle around the player. Dragging the mouse changes the angle, and C changes the height:</p>
+<pre>eye.x = x + dist * Math.sin(orbit.yaw);
+eye.z = z + dist * Math.cos(orbit.yaw);</pre>
+<p>All camera movement uses <code>1 - exp(-rate * dt)</code> to follow smoothly and equally at any frame rate. The field of view starts at 55 degrees and widens with speed. The camera also swings to the side for kicks, circles the four-hit combo, and shows each boss entrance from a low angle.</p>
+<div class="two">
+  <figure><img src="img/intro.jpg" alt="Black Doom entrance"><figcaption>Figure 2. Low camera for a boss entrance.</figcaption></figure>
+  <figure><img src="img/kick.jpg" alt="Kick against Eclipse"><figcaption>Figure 3. Side camera during a kick.</figcaption></figure>
+</div>
+
+<h3>4.3 Texture mapping</h3>
+<ul>
+  <li><b>City windows</b>: a 1024 x 2048 picture painted in code, with random lit windows. It is mapped onto every tower.</li>
+  <li><b>Crates and barriers</b>: painted steel with scratches, warning stripes and lettering, also made in code.</li>
+  <li><b>Characters</b>: image textures stored in the model files.</li>
+  <li><b>Road</b>: puddles, ripples and lane markings are calculated in the shader from noise, with no image at all.</li>
+</ul>
+<p>Mipmaps and anisotropic filtering keep distant textures from flickering.</p>
+
+<h3>4.4 Shaders</h3>
+<p><b>Wet road</b> (<code>src/bridge.js</code>). A second camera is placed below the road and draws the scene upside down into a texture. The road shader reads this texture at the same screen position. Moving noise shifts the lookup to create ripples. A Fresnel term makes the reflection stronger at low viewing angles, as real water does. One value, <code>flood</code>, joins separate puddles into a full sheet of water in stage 3.</p>
+<figure><img src="img/flood.jpg" alt="Flood District"><figcaption>Figure 4. Flood District. The trail, the lamps and the moon reflect in the moving water.</figcaption></figure>
+<p><b>Glow and light beams</b> (<code>src/bloom.js</code>). The scene is drawn into a texture first. Bright pixels are copied at quarter size, blurred through mipmaps and added back as glow. For light beams, each pixel takes 26 steps towards the moon on the screen and adds up the light it finds. Pylons and bosses that cover the moon leave dark gaps, which look like beams in fog. This is a screen-space effect and not a full simulation of fog, so it only works while the moon or sun is in front of the camera.</p>
+<p><b>Sky</b>. The gradient, the clouds (three layers of noise) and the moon with its glow are calculated for each pixel. During the Eclipse fight the centre of the moon turns black.</p>
+<p><b>Other shaders</b>. Glowing cracks on the meteors, the boss outline, the lamp light cones, the shockwave and the marked danger areas on the road.</p>
+<figure><img src="img/wave.jpg" alt="Eclipse shockwave"><figcaption>Figure 5. Eclipse's shockwave under the lunar eclipse. Shadow jumps it in spin form.</figcaption></figure>
+
+<h3>4.5 Animation</h3>
+<ul>
+  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed.</li>
+  <li><b>Kicks</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton.</li>
+  <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>
+  <li><b>The chaos trail</b> stores Shadow's recent positions and draws four ribbons through them, with moving noise for flames and thin bright lines for lightning. It grows with each chaos level and turns gold for Super Shadow.</li>
+</ul>
+<div class="two">
+  <figure><img src="img/super.jpg" alt="Super Shadow"><figcaption>Figure 6. The change into Super Shadow, with a different model, aura and trail.</figcaption></figure>
+  <figure><img src="img/combo.jpg" alt="Slow-motion combo"><figcaption>Figure 7. Four-hit combo in slow time. Colours turn cold while warm light stays.</figcaption></figure>
+</div>
+
+<h2>5. How the code is organised</h2>
+<p>The game rules know nothing about graphics. <code>rules.js</code> moves the player, checks distances and runs the fights. It reports events such as "hit" or "defeat", and <code>main.js</code> turns each event into sound, sparks and camera shake. Boss attacks are plain data: a time, and a test for who gets hit.</p>
+<pre>// A low shockwave across the whole road.
+wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, { wave: true })] }),</pre>
+<p>The rules run in small equal steps, about 120 per second, so jumps and collisions behave the same on slow and fast computers.</p>
+<h3>Testing</h3>
+<p>Because the rules are separate, a robot can play the whole game in a test without a browser. Eleven automatic tests check that robots of different skill can finish at different frame rates, that every boss attack can be dodged, that rings and hits change the speed level correctly, that Super Shadow ends on time, and that doing nothing loses the game.</p>
+<h3>Performance</h3>
+<p>Railings, bridge cables, sparks and lamp light are drawn with instancing, which draws many copies in one call. Reflections use a smaller 960 x 540 picture. If the frame rate drops below 45, the game lowers its resolution, and raises it again when there is time. In a full automatic run on a laptop's built-in Intel graphics, the game averaged <b>52 frames per second</b>.</p>
+
+<h2>6. More screenshots</h2>
+<div class="two">
+  <figure><img src="img/run.jpg" alt="Moonlight Bridge"><figcaption>Figure 8. Moonlight Bridge.</figcaption></figure>
+  <figure><img src="img/laser.jpg" alt="Black Doom laser"><figcaption>Figure 9. Black Doom's laser sweeps across the road.</figcaption></figure>
+  <figure><img src="img/meteors.jpg" alt="Meteors"><figcaption>Figure 10. Meteors land where the player was.</figcaption></figure>
+  <figure><img src="img/sunrise.jpg" alt="Sunrise"><figcaption>Figure 11. Super Shadow in the final stage.</figcaption></figure>
+</div>
+
+<h2>7. How to run the game</h2>
+<ol>
+  <li>Download or clone the repository from <span class="fill">[GitHub link]</span>.</li>
+  <li>On Windows with uv installed, double-click <code>Play.cmd</code>. On any other computer with Python 3, run <code>python serve.py</code> in the folder.</li>
+  <li>Open <code>http://127.0.0.1:8094</code> in Chrome, Edge or Firefox.</li>
+  <li>Press Enter to start.</li>
+</ol>
+<p>To start at a certain stage, add <code>?stage=1</code> (Eclipse) to <code>?stage=4</code> (Sunrise) to the address. To run the tests, use <code>node --test rules.test.mjs</code>.</p>
+
+<h2>8. Problems and limits</h2>
+<ul>
+  <li><b>Black lamp light.</b> The lamp cones first appeared black. The shader raised a negative number to a power, which has no valid result. Limiting the value to zero or more fixed it.</li>
+  <li><b>Too hard for weak players.</b> The test robot with low skill got stuck on the last boss. Making the boss 20% weaker on each retry solved this.</li>
+  <li><b>Old files in the browser.</b> The browser mixed old and new source files after an update. The local server now tells it not to store copies.</li>
+  <li><b>Limits.</b> The light beams are a screen effect. Reflections have a lower resolution than the scene. The game does not support phones or gamepads.</li>
+</ul>
+
+<h2>9. Division of work</h2>
+<table>
+  <tr><th>Member</th><th>Work done</th><th>Share</th></tr>
+  <tr><td><span class="fill">[Your full name]</span></td><td><span class="fill">[What you really did]</span></td><td><span class="fill">[ ]%</span></td></tr>
+  <tr><td><span class="fill">[Teammate]</span></td><td><span class="fill">[What they really did, or "No contribution"]</span></td><td><span class="fill">[ ]%</span></td></tr>
+  <tr><td><span class="fill">[Teammate]</span></td><td><span class="fill">[What they really did, or "No contribution"]</span></td><td><span class="fill">[ ]%</span></td></tr>
+</table>
+<p>AI assistants (Gemini, Codex and Claude) wrote and tested large parts of the code and drafted this report, under the direction of the team.</p>
+
+<h2>10. Credits</h2>
+<ul>
+  <li>Three.js 0.169, MIT licence.</li>
+  <li>Shadow and Super Shadow models by HiddenMatrixYT, Eclipse by DetexkiModels, Black Doom by Guilherme Navarro. All from Sketchfab, CC BY 4.0.</li>
+  <li>Kick and hit movements sampled from Adobe Mixamo.</li>
+  <li>Music and some sounds come from existing recordings that the team does not own. They are used for this class project only.</li>
+  <li>The characters belong to SEGA. This is a non-commercial student project.</li>
+</ul>
+</section>
+</html>
