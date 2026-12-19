@@ -73,6 +73,8 @@ export function createCamera() {
         blendEye(k, target.x + p.side * r * Math.sin(angle), target.y + 0.5, target.z + r * Math.cos(angle));
         look.lerp(target, k);
       }
+      // Homing attack: keep the boss in the picture.
+      if (p.lunge && !hit) look.lerp(target, 0.45 * smooth(p.lunge, 0, 1));
       // Transformation: a quick look at Super Shadow's face.
       // Skipped when a kick is running, because he is then up at the boss.
       const since = p.real - p.superAt;

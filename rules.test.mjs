@@ -1,7 +1,7 @@
 // Plays the whole game without graphics. Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, tick, command, retry, rank, stageId, level, isSuper, STAGES, SPEEDS } from './src/rules.js';
+import { fresh, tick, command, retry, rank, stageId, level, isSuper, homingTarget, practice, MAX_HP, STAGES, SPEEDS } from './src/rules.js';
 import { LANES, laneOf } from './src/course.js';
 import { robot } from './src/robot.js';
 
@@ -70,4 +70,44 @@ test('neighbouring ring segments use different lanes', () => {
     assert.notEqual(laneOf(i), laneOf(i + 1));
     assert.ok(LANES.includes(laneOf(i)));
   }
+});
+
+const steps = (p, n) => { for (let i = 0; i < n; i++) tick(p, {}, 1 / 120, quiet); };
+test('double Space smashes a drone, and does nothing without a target', () => {
+  const p = fresh();
+  p.objects = [];
+  command(p, 'Space', quiet);
+  steps(p, 12);
+  command(p, 'Space', quiet);
+  assert.equal(p.homing, null);
+  const drone = { type: 'drone', x: 4.6, s: p.s + 20, gone: 0, hit: false, id: 0 };
+  p.objects = [drone];
+  assert.equal(homingTarget(p), drone);
+  command(p, 'Space', quiet);
+  steps(p, 30);
+  assert.ok(drone.gone);
+  assert.ok(p.vy > 0 && p.hits === 0, 'bounces off unhurt');
+});
+test('homing hits a boss at most three times per jump', () => {
+  const p = fresh();
+  practice(p, 1);
+  steps(p, 310);
+  const before = p.boss.hp;
+  command(p, 'Space', quiet);
+  for (let i = 0; i < 240; i++) command(p, 'Space', quiet), steps(p, 1);
+  assert.equal(before - p.boss.hp, 9);
+});
+test('100 collected rings heal one point, but never above the maximum', () => {
+  const p = fresh();
+  p.objects = [];
+  p.hp = 3;
+  p.healRings = 99;
+  const { keys } = robot(p);
+  for (let i = 0; i < 400 && p.hp === 3; i++) tick(p, robot(p).keys || keys, 1 / 120, quiet);
+  assert.equal(p.hp, 4);
+  p.hp = MAX_HP;
+  p.healRings = 99;
+  for (let i = 0; i < 400; i++) tick(p, robot(p).keys, 1 / 120, quiet);
+  assert.equal(p.hp, MAX_HP);
+  assert.equal(p.healRings, 100);
 });

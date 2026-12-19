@@ -82,6 +82,12 @@ export async function createPlayer(scene) {
         spot.y = lerp(spot.y, doom ? target.y - 1.1 : 0.45 * Math.sin(Math.PI * hit.u), flight);
         spot.z = lerp(spot.z, target.z + 1.15, flight);
       }
+      // Homing attack on a boss: fly from the road to the boss and back.
+      if (p.lunge && !hit) {
+        spot.x = lerp(spot.x, target.x, p.lunge);
+        spot.y = lerp(spot.y, Math.max(p.y, target.y - 0.6), p.lunge);
+        spot.z = lerp(spot.z, target.z + 1.1, p.lunge);
+      }
       actor.root.position.copy(spot);
       // Carving: the whole body turns into each stride, like a speed skater.
       const stride = Math.sin((p.skate * Math.PI * 2) / 1.55);
@@ -108,11 +114,12 @@ export async function createPlayer(scene) {
       const goal = !moving || hit ? 0 : [0.12, 0.55, 1, 1.15][level(p) - 1];
       heat += (goal - heat) * (1 - Math.exp(-6 * dt));
       state.heat = heat;
-      if (vanished || !moving || hit) clearTrails();
+      const returning = p.lunge && !p.homing;
+      if (vanished || !moving || hit || returning) clearTrails();
       else {
         wake.update(actor, state, t);
         trails.update(actor, state, t);
-        plume.update(p, t, Math.max(0, heat - 0.1), golden);
+        plume.update(p.lunge ? { x: spot.x, y: spot.y, s: -spot.z } : p, t, Math.max(0, heat - 0.1), golden);
         splash.update(p, t, waterDepth(), Math.min(1, heat), golden);
       }
       energy(actor, t, vanished || !moving ? 0 : heat, golden);

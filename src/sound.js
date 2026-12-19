@@ -119,12 +119,13 @@ export function sound(id, beat = 0) {
       open: 640,
       hurt: 145,
       jump: 260,
+      heal: 590,
       hit: [103, 215, 157, 268, 81][beat],
     }[id] || 330;
   osc.type = beat === 4 ? 'sine' : id === 'hurt' ? 'sawtooth' : 'triangle';
   osc.frequency.setValueAtTime(freq, t);
   osc.frequency.exponentialRampToValueAtTime(
-    freq * (['win', 'open', 'gate', 'jump', 'perfect', 'charge'].includes(id) ? 2 : 0.36),
+    freq * (['win', 'open', 'gate', 'jump', 'perfect', 'charge', 'heal'].includes(id) ? 2 : 0.36),
     t + 0.24,
   );
   vol.gain.setValueAtTime(id === 'hit' ? (beat === 4 ? 0.95 : 0.63) : 0.16, t);

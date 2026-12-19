@@ -1,7 +1,7 @@
 // Starts the game, reads the keyboard and mouse, and runs the frame loop:
 // input -> rules (tick) -> 3D scene -> bloom -> HUD.
 import * as T from 'three';
-import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level, say } from './rules.js';
+import { fresh, tick, command, retry, practice, stageId, isSlow, inCombo, isSuper, level, say, homingTarget } from './rules.js';
 import { updateMood } from './mood.js';
 import { setupLighting } from './lighting.js';
 import { createBloom } from './bloom.js';
@@ -37,6 +37,13 @@ const spear = new T.Mesh(
   new T.MeshBasicMaterial({ color: 0xffed88, fog: false }),
 );
 scene.add(spear);
+// Marks the target that a second Space would hit.
+const marker = new T.Mesh(
+  new T.RingGeometry(0.78, 0.92, 4),
+  new T.MeshBasicMaterial({ color: 0x8dff6a, fog: false, transparent: true, depthTest: false, side: T.DoubleSide }),
+);
+marker.renderOrder = 5;
+scene.add(marker);
 
 let state = fresh(),
   mode = 'menu', // menu, play, paused, finish, result
@@ -71,6 +78,9 @@ function event(id, beat) {
   else if (id === 'charge') {
     effects.ring(x, 0.12, z, 0xff6a2c, 6);
     view.shake(0.2);
+  } else if (id === 'heal') {
+    effects.ring(x, 0.2, z, 0x59f08a, 5);
+    effects.burst(x, 1, z, 0x59f08a, 30, 5, 0.08, speed);
   } else if (id === 'surge') {
     effects.ring(x, 0.2, z, 0xffd050, 16);
     effects.burst(x, 1.2, z, 0xffd050, 90, 13, 0.12, speed);
@@ -139,6 +149,7 @@ function draw(dt) {
   if (inMenu) info.actor.root.rotation.y = -0.31 + 0.12 * Math.sin(clock * 0.8);
   props(p, clock);
   drawSpear(p);
+  drawMarker(p);
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, target, mode, finish);
   lighting(view.camera, p, clock, info.heat, info.golden);
@@ -156,6 +167,18 @@ function drawSpear(p) {
   else goal.copy(target);
   spear.position.set(a.x + 0.5, a.y, -p.s - 0.8).lerp(goal, Math.min(1, a.age / 0.3));
   spear.lookAt(goal);
+}
+
+function drawMarker(p) {
+  const aim = mode === 'play' ? homingTarget(p) : null;
+  marker.visible = !!aim;
+  if (!aim) return;
+  if (aim === p.boss) marker.position.copy(target);
+  else marker.position.set(aim.x, 1.55, -aim.s);
+  marker.quaternion.copy(view.camera.quaternion);
+  marker.rotateZ(clock * 3);
+  // Grow with distance, so it stays easy to see.
+  marker.scale.setScalar(0.8 + marker.position.distanceTo(view.camera.position) * 0.05);
 }
 
 function begin() {

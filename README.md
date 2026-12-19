@@ -23,7 +23,7 @@ Opening `index.html` directly does not work, because browsers block 3D models lo
 | 4. Black Doom | A giant with an eye laser, meteors and a hand slam. |
 | 5. Sunrise | Super Shadow races through the golden gates. |
 
-You have five health points. If you lose, you retry the same stage and the boss is 20% weaker.
+You have five health points. Every 100 rings you collect gives one back, and beating a boss gives two. If you lose, you retry the same stage and the boss is 20% weaker.
 
 ## Controls
 
@@ -31,7 +31,7 @@ You have five health points. If you lose, you retry the same stage and the boss 
 | --- | --- |
 | A / D or arrows | Steer. Double-tap to dash |
 | W / S | Faster / slower |
-| Space | Jump. Spinning in the air breaks drones |
+| Space | Jump. Press again in the air for a homing attack on a drone or boss |
 | V or left click | Chaos Spear, costs 5 rings |
 | F | Teleport kick after a clean dodge |
 | X, then F | Chaos Control (slow time), then a four-hit combo |

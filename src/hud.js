@@ -1,6 +1,6 @@
 // The 2D layer: health, rings, chaos bar, boss bar, hints and menus.
 // It is drawn with the canvas 2D API on top of the finished 3D picture.
-import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId } from './rules.js';
+import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, RINGS_PER_HEAL } from './rules.js';
 import { laserX } from './attacks.js';
 import { GATES, gateX } from './course.js';
 export const screen = document.querySelector('#screen'),
@@ -42,6 +42,7 @@ function hint(p) {
   if (inCombo(p)) return ['CHAOS COMBO   ' + p.comboHits + ' / 4', gold];
   if (p.real < p.noticeUntil) return [p.notice, white];
   if (fighting && isSlow(p)) return ['F   CHAOS COMBO', gold];
+  if (homingTarget(p)) return ['SPACE   HOMING ATTACK', gold];
   if (p.attack) return [attackHint(p.attack), red];
   if (fighting && p.window > p.time) return ['F   TELEPORT KICK', gold];
   if (fighting && isSuper(p)) return ['F   KICK        E   CHAOS BLAST', gold];
@@ -86,7 +87,11 @@ function abilities(p) {
   });
 }
 function status(p) {
-  panel(45, 42, 330, 130, navy, 20);
+  panel(45, 42, 330, 148, navy, 20);
+  // Thin bar: rings collected towards the next point of health.
+  panel(72, 164, 268, 8, '#33405e', 3);
+  panel(72, 164, (268 * p.healRings) / RINGS_PER_HEAL, 8, '#59f08a', 3);
+  const glow = p.real - p.healed < 0.8;
   ctx.lineWidth = 8;
   ctx.strokeStyle = gold;
   ctx.beginPath();
@@ -95,7 +100,7 @@ function status(p) {
   text(p.rings, 148, 112, 54, white, 'left', IMPACT);
   text('RINGS', 345, 106, 22, gold, 'right');
   for (let i = 0; i < MAX_HP; i++)
-    panel(72 + i * 55, 138, 48, 14, i < p.hp ? (p.hp < 3 ? red : cyan) : '#424960', 5);
+    panel(72 + i * 55, 138, 48, 14, i < p.hp ? (glow ? '#59f08a' : p.hp < 3 ? red : cyan) : '#424960', 5);
   panel(1560, 42, 300, 130, navy, 20);
   text(clock(p.real), 1850, 104, 50, white, 'right', IMPACT);
   text(p.score + ' PTS', 1845, 148, 26, cyan, 'right');
@@ -153,7 +158,7 @@ function menu(p, mode) {
   if (first || paused) {
     const rows = [
       ['A  D', 'Steer.  Double-tap to dash'],
-      ['SPACE', 'Jump.  Spin through drones'],
+      ['SPACE', 'Jump.  Again in the air: homing attack'],
       ['V / CLICK', 'Chaos Spear, 5 rings'],
       ['F', 'Teleport kick after a clean dodge'],
       ['X', 'Chaos Control: slow time, then F for a combo'],

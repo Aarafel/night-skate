@@ -19,6 +19,9 @@ export const COMBO_BEATS = [0.35, 0.75, 1.15, 1.95];
 export const COMBO_TIME = 2.3;
 export const COST = { spear: 5, control: 35 };
 export const MAX_HP = 5;
+export const RINGS_PER_HEAL = 100;
+// Homing attack: flight time, reach in metres, boss hits per jump, seconds until the boss can be hit again.
+export const HOMING = { time: 0.2, reach: 34, bossHits: 3, bossDamage: 3, bossRest: 5 };
 
 const never = -99;
 export function fresh() {
@@ -28,10 +31,12 @@ export function fresh() {
     // Body
     x: 0, y: 0, s: 0, vx: 0, vy: 0, speed: 0, turn: 0, skate: 0,
     // Resources
-    hp: MAX_HP, rings: 0, chaos: 0, superLeft: 0,
+    hp: MAX_HP, rings: 0, healRings: 0, healed: never, chaos: 0, superLeft: 0,
     // Moments when something last happened, used by rules and animation
     dash: never, dashSide: 0, dashX: 0, hurt: never, strike: never, shot: never, spear: null,
     superAt: never, superEnd: never, blast: never, combo: never, slowUntil: never, hitReal: never, levelUp: never,
+    // Homing attack. `lunge` is how far he has flown to a boss (0 to 1).
+    homing: null, lunge: 0, chain: 0, bossReady: 0, hang: never,
     // Course
     next: 0, objects: [], gate: 0,
     // Fight
@@ -59,7 +64,8 @@ function enterStage(p, index) {
   p.stageAge = 0;
   p.stageStart = p.s;
   p.objects = layout(stageId(p), p.s + SEGMENT);
-  p.attack = null;
+  p.attack = p.homing = null;
+  p.lunge = p.chain = p.bossReady = 0;
   p.window = 0;
   p.gate = 0;
   const rules = BOSSES[stageId(p)];
@@ -103,8 +109,23 @@ function addChaos(p, amount) {
   if (level(p) > before) p.levelUp = p.real;
   return level(p) > before;
 }
+// Collected rings also fill the healing counter. Spending or losing rings does not empty it.
+function addRings(p, amount, fx) {
+  p.rings += amount;
+  p.healRings = Math.min(RINGS_PER_HEAL, p.healRings + amount);
+  // With full health the full counter waits until it is needed.
+  if (p.healRings < RINGS_PER_HEAL || p.hp >= MAX_HP) return;
+  p.healRings = 0;
+  heal(p, 1, fx);
+}
+function heal(p, amount, fx) {
+  p.hp = Math.min(MAX_HP, p.hp + amount);
+  p.healed = p.real;
+  say(p, '+' + amount + ' HEALTH');
+  fx('heal');
+}
 function hurt(p, fx) {
-  if (p.real - p.hurt < 1.4 || p.outro) return;
+  if (p.real - p.hurt < 1.4 || p.outro || p.homing) return;
   p.hurt = p.real;
   p.hits++;
   p.rings = Math.max(0, p.rings - 10);
@@ -144,9 +165,46 @@ function smash(p, o, fx) {
   o.gone = p.real;
   p.smashed++;
   p.score += 300;
-  p.rings += 3;
+  addRings(p, 3, fx);
   addChaos(p, 8);
   fx('explosion');
+}
+
+// What a second Space in the air would fly at: the nearest drone ahead, or the boss.
+export function homingTarget(p) {
+  if (p.y < 0.5 || p.homing || inCombo(p) || p.outro || p.time - p.strike < KICK) return null;
+  const ahead = (o) => o.type === 'drone' && !o.gone && o.s - p.s > 0.5 && o.s - p.s < HOMING.reach;
+  const drone = p.objects.filter(ahead).sort((a, b) => a.s - b.s)[0];
+  if (drone) return drone;
+  return p.boss && p.stageAge > 2.4 && p.time >= p.bossReady && p.chain < HOMING.bossHits ? p.boss : null;
+}
+function startHoming(p, fx) {
+  const target = homingTarget(p);
+  if (!target) return;
+  p.homing = { target, age: 0, x: p.x, y: p.y, s: p.s };
+  fx('launch');
+}
+// Fly to the target in a straight line, hit it and bounce off, ready for the next one.
+function moveHoming(p, world, fx) {
+  const h = p.homing,
+    onBoss = h.target === p.boss;
+  h.age += world;
+  const u = Math.min(1, h.age / HOMING.time);
+  p.y = h.y + (1.6 - h.y) * u;
+  if (onBoss) p.lunge = Math.max(p.lunge, u);
+  else {
+    p.x = h.x + (h.target.x - h.x) * u;
+    p.s = h.s + (h.target.s - h.s) * u;
+  }
+  if (u < 1) return;
+  p.homing = null;
+  p.chain++;
+  p.vy = 9;
+  p.hang = p.real + 0.4; // He hangs in the air for a moment, so the next target is in reach.
+  if (!onBoss) return smash(p, h.target, fx);
+  if (p.chain >= HOMING.bossHits) p.bossReady = p.time + HOMING.bossRest;
+  addChaos(p, 3);
+  damage(p, HOMING.bossDamage, fx, 1);
 }
 
 // Key presses. Held keys (steering, pace) are read in tick().
@@ -165,10 +223,10 @@ export function command(p, key, fx) {
     p.tapKey = key;
     p.tapTime = p.real;
   } else if (key === 'Space') {
-    if (p.y === 0 && !kicking) {
-      p.vy = 11;
-      fx('jump');
-    }
+    if (kicking) return;
+    if (p.y > 0) return startHoming(p, fx);
+    p.vy = 11;
+    fx('jump');
   } else if (key === 'KeyV') {
     if (p.spear || p.real - p.shot < 0.4) return;
     if (p.rings < COST.spear) return say(p, '5 RINGS NEEDED');
@@ -195,7 +253,8 @@ export function command(p, key, fx) {
     p.side = p.boss.x > 0 ? -1 : 1;
     p.startX = p.x;
     p.endX = clamp(p.boss.x, -5, 5);
-    p.vy = p.y = 0;
+    p.vy = p.y = p.lunge = 0;
+    p.homing = null;
     fx('snap');
   } else if (key === 'KeyX') {
     if (isSlow(p)) return;
@@ -235,6 +294,8 @@ export function tick(p, keys, dt, fx) {
   p.stageAge += world;
 
   movePlayer(p, keys, dt, world, combo);
+  if (p.homing) moveHoming(p, world, fx);
+  else p.lunge = Math.max(0, p.lunge - world / 0.35);
   collectRings(p, fx);
   touchObjects(p, world, fx);
   moveSpear(p, world, fx);
@@ -261,12 +322,17 @@ function movePlayer(p, keys, dt, world, combo) {
   p.x = clamp(p.x + (p.vx + dash) * dt, -ROAD, ROAD);
   p.vy -= 30 * world;
   p.y = Math.max(0, p.y + p.vy * world);
-  if (!p.y) p.vy = 0;
+  if (!p.y) {
+    p.vy = 0;
+    // Landing ends the chain. The boss then needs a rest before the next homing attack.
+    if (p.chain && p.boss) p.bossReady = Math.max(p.bossReady, p.time + HOMING.bossRest);
+    p.chain = 0;
+  }
 
   const pace = keys.KeyW || keys.ArrowUp ? 4 : keys.KeyS || keys.ArrowDown ? -6 : 0;
   const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
   p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
-  p.s += p.speed * world;
+  p.s += p.speed * world * (p.real < p.hang ? 0.35 : 1);
   p.skate += dt * (world / dt) ** 0.5 * cadence(p);
 }
 
@@ -276,7 +342,7 @@ function collectRings(p, fx) {
     // The faster you skate, the wider the pickup reach.
     if (stageId(p) === 'escape' || Math.abs(p.x - ringX(i)) > 1.7 + 0.15 * level(p) || p.y > 2.3) continue;
     p.pickups++;
-    p.rings += ringValue(i);
+    addRings(p, ringValue(i), fx);
     p.score += 100 * ringValue(i);
     if (addChaos(p, ringValue(i) > 1 ? 4 : 1)) fx('charge');
     else fx('ring');
@@ -285,7 +351,7 @@ function collectRings(p, fx) {
 
 function touchObjects(p, world, fx) {
   for (const o of p.objects) {
-    if (o.gone) continue;
+    if (o.gone || o === p.homing?.target) continue;
     const d = o.s - p.s;
     if (o.type === 'mover') o.x = 4.6 * Math.sin(p.time * 1.7 + o.id);
     if (o.hit || d > 1 || d < -2) continue;
@@ -331,7 +397,7 @@ function fight(p, dt, world, combo, fx) {
     p.outro -= dt;
     if (p.outro <= 0) {
       p.outro = 0;
-      p.hp = Math.min(MAX_HP, p.hp + 2);
+      heal(p, 2, fx);
       p.strike = p.combo = never;
       p.tries = 0;
       enterStage(p, p.stage + 1);
@@ -391,7 +457,7 @@ function fight(p, dt, world, combo, fx) {
   // A clean dodge opens the guard and charges Chaos.
   p.dodges++;
   p.window = p.time + 1.6;
-  p.rings += 5;
+  addRings(p, 5, fx);
   p.score += 250;
   addChaos(p, 16);
   fx('perfect');
