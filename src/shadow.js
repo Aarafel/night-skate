@@ -138,6 +138,7 @@ export async function loadShadow(reference = null) {
     head = driver('Head');
   const limbs = ['R', 'L'].map((id, i) => ({
     side: i ? 1 : -1,
+    leg: [0.299, 0.446], // thigh and shin in metres
     thigh: driver('Thigh_' + id),
     knee: driver('Calf_' + id),
     ankle: driver('Foot_' + id),

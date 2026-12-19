@@ -1,5 +1,4 @@
 // Shows Shadow or Super Shadow in the pose that matches the rules state.
-import { bodyTwist } from './skating.js';
 import * as T from 'three';
 import { loadShadow } from './shadow.js';
 import { createAura } from './aura.js';
@@ -104,7 +103,7 @@ export async function createPlayer(scene) {
       const rising = blasting ? smooth(charging, 0.1, 1.3) * (1 - smooth(charging, BLAST_TIME - 0.5, BLAST_TIME - 0.1)) : 0;
       flying += ((golden && !hit && !blasting && p.y < 0.4 ? 1 : 0) - flying) * (1 - Math.exp(-9 * dt));
       actor.root.position.y += (near ? 1 : 2.1) * rising + flying * (0.12 + 0.1 * Math.sin(t * 2.3));
-      actor.root.rotation.set(0.05 * Math.sin(t * 1.7) * flying, Math.PI - (0.14 + 0.2 * bodyTwist) * p.turn + turn + whip, 0.65 * p.turn * flying);
+      actor.root.rotation.set(0.05 * Math.sin(t * 1.7) * flying, Math.PI - 0.2 * p.turn + turn + whip, 0.65 * p.turn * flying);
       // Barrel roll: one full turn around the middle of his body.
       const rolling = (p.real - p.dash) / ROLL;
       if (golden && rolling < 1 && !hit && !blasting) {

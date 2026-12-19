@@ -1,182 +1,159 @@
+// How Shadow and Eclipse skate. Nothing here is a recorded animation.
+// 1. A table says where each foot is during one cycle.
+// 2. The hips ride above the feet, and their height says how deep he crouches.
+// 3. bendLeg() finds the hip and knee angles that put the foot there.
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG } from './config.js';
 import { onWater } from './course.js';
-const motion = CONFIG.motion;
+const { smoothstep, lerp, clamp } = THREE.MathUtils;
+const PERIOD = CONFIG.motion.period; // seconds for one cycle: a left and a right stride
 
-// How Shadow skates. Pairs are [at low speed, at full speed]. Angles are in radians.
-const style = {
-  rate: 0.92, gain: 0.1, // how quickly he steps, and how much speed adds to it
-  hold: 4.5, // how long he glides on one skate before he changes legs
-  lean: [0.4, 0.78], // how far he leans forward
-  tilt: 0.2, // how far he leans into each curve of his path
-  steer: 0.17, // how far he turns towards where the path goes
-  dip: 0.5, // how deep he ducks when he changes legs
-  gather: 0.3, // how far he sinks just before the next push
-  twist: 0.2, shoulders: 1.5, // how far the hips and the shoulders turn with each step
-  sway: 0.85, // how wide his S-shaped path is
-  knee: [0.42, 0.5], thigh: [-0.3, -0.36], // the leg he stands on
-  fold: [1.35, 1.05], behind: [0.8, 0.86], // the free leg folds up behind him
-  sweep: 1, until: [0.5, 0.9], // first the free leg stretches out, and when that ends
-  stretch: 1.5, push: 0.62, side: [0.34, 0.5], // how straight, how far back and how wide it stretches
-  forward: -1.35, backward: 0.6, // how far the arms swing
-  cross: 0.3, arms: 0.35, // feet at the change of legs, arms sweeping back with speed
+// The path of one foot. Lengths are parts of the leg length, measured from the hips.
+// time: part of the cycle. out: to the side. back: behind him. up: above the road.
+const FOOT = [
+  // time, out, back, up
+  [0.0, 0.52, 0.1, 0], // the push begins
+  [0.09, 0.95, 0.24, 0], // the leg is long: end of the push
+  [0.18, 0.88, 0.5, 0.2], // the foot leaves the road
+  [0.28, 0.52, 0.74, 0.48], // it swings round behind him
+  [0.4, 0.2, 0.62, 0.5], // and folds up, sole to the sky
+  [0.5, 0.06, 0.1, 0.12],
+  [0.56, 0.02, -0.16, 0], // it lands in front and takes his weight
+  [0.72, 0.02, -0.06, 0], // the long glide
+  [0.88, 0.1, 0.0, 0],
+  [0.95, 0.27, 0.04, 0],
+];
+// Height of the hips during one stride: low at the push, high in the glide.
+const HIPS = [
+  [0, 0.7],
+  [0.2, 0.74],
+  [0.5, 0.86],
+  [0.8, 0.82],
+];
+// Three gaits. He changes smoothly from one to the next as he gets faster.
+const GAITS = {
+  //       cruise, fast, blade
+  rate: [0.85, 1, 1.12], // strides get quicker
+  lean: [0.4, 0.72, 1.15], // the chest comes down
+  low: [0, 0.05, 0.12], // the hips sink
+  wide: [0.85, 1, 1.08], // the push goes further out
+  long: [0.85, 1.05, 1.3], // and further back
+  swing: [0.8, 1, 0.3], // arms swing across the body...
+  sweep: [0, 0.1, 1], // ...and are swept back at full speed
+  sway: [0.6, 0.75, 0.6], // width of his S-shaped path
 };
-// What changes while the player steers with A or D. The strides stay the same movement.
-const carving = {
-  rate: 1.9, // strides are this much quicker
-  hurry: 6, // and this much quicker until the correct leg pushes
-  crouch: 0.6, // the standing knee bends more
-  wide: 0.4, // the pushing leg goes out further
-  bank: 0.2, lean: 0.1, // into the turn, and forward
-};
-// Every half period is one step. In odd steps the left leg pushes and he stands on the right one.
-const stepOf = (p) => Math.floor((p.skate * 2) / motion.period);
-// Going right needs a push from the left leg. A new key press hurries to that step.
+// What is added while the player steers with A or D.
+const CARVE = { rate: 1.75, hurry: 6, shift: 0.2, low: 0.06, wide: 0.15, roll: 0.2 };
+
+export const paceOf = (speed) => smoothstep(speed, 25, 52);
+const gait = (list, pace) => (pace < 0.5 ? lerp(list[0], list[1], pace * 2) : lerp(list[1], list[2], pace * 2 - 1));
+
+// A smooth line through the rows of a table that repeats (cubic Hermite curve).
+function curve(table, column, time) {
+  const n = table.length;
+  const at = (i) => table[((i % n) + n) % n][column];
+  const when = (i) => table[((i % n) + n) % n][0] + Math.floor(i / n);
+  let i = n - 1;
+  while (i > 0 && table[i][0] > time) i--;
+  const gap = when(i + 1) - when(i);
+  const u = (time - when(i)) / gap;
+  const slope = (k) => (at(k + 1) - at(k - 1)) / (when(k + 1) - when(k - 1));
+  const a = 2 * u ** 3 - 3 * u ** 2 + 1;
+  return a * at(i) + (1 - a) * at(i + 1) + gap * ((u ** 3 - 2 * u ** 2 + u) * slope(i) + (u ** 3 - u ** 2) * slope(i + 1));
+}
+
+// Two bones, one target. The law of cosines gives the knee angle.
+// `out`, `back` and `down` are the way from the hip joint to the ankle.
+const SPLAY = 0.172; // in the resting pose the legs already point this far outwards
+function bendLeg([thigh, shin], out, back, down) {
+  const side = Math.hypot(out, down);
+  const reach = clamp(Math.hypot(side, back), Math.abs(thigh - shin) + 0.02, (thigh + shin) * 0.997);
+  const knee = Math.acos(clamp((reach ** 2 - thigh ** 2 - shin ** 2) / (2 * thigh * shin), -1, 1));
+  const hip = Math.atan2(back, side) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
+  return { hip, knee, spread: Math.atan2(out, down) - SPLAY };
+}
+
+// --- Rhythm, used by the rules ---
+// Every half cycle is one stride. In odd strides the left leg pushes and he stands on the right one.
+const strideOf = (p) => Math.floor((p.skate * 2) / PERIOD);
 export function strideRate(p, steer) {
+  // Going right needs a push from the left leg. A new key press hurries to that stride.
   if (steer && steer !== p.edgeSide) {
     p.edgeSide = steer;
-    p.hurryTo = stepOf(p) + ((Math.abs(stepOf(p)) % 2 === 1) === (steer === 1) ? 0 : 1);
+    p.hurryTo = strideOf(p) + ((Math.abs(strideOf(p)) % 2 === 1) === (steer === 1) ? 0 : 1);
   }
-  const hurry = stepOf(p) < p.hurryTo;
-  const done = (p.skate * 2) / motion.period - stepOf(p) > 0.6; // a short tap still finishes its push
+  const hurry = strideOf(p) < p.hurryTo;
+  const done = (p.skate * 2) / PERIOD - strideOf(p) > 0.6; // a short tap still finishes its push
   if (!steer && !hurry && done) p.edgeSide = 0;
-  return cadence(p) * (hurry ? carving.hurry : p.edgeSide ? carving.rate : 1);
+  const rate = gait(GAITS.rate, paceOf(p.speed)) * (onWater() ? 1.12 : 1);
+  return rate * (hurry ? CARVE.hurry : p.edgeSide ? CARVE.rate : 1);
 }
 // For the sparks: which push this is, and on which side (-1 left, 1 right).
-export const lastPush = (p) => ({ id: stepOf(p), side: stepOf(p) % 2 ? -1 : 1, hard: p.edgeSide !== 0 });
-export const bodyTwist = style.twist;
+export const lastPush = (p) => ({ id: strideOf(p), side: strideOf(p) % 2 ? -1 : 1, hard: p.edgeSide !== 0 });
 
-export function cadence(body) {
-  const pace = THREE.MathUtils.smoothstep(body.speed, CONFIG.cadence.from, CONFIG.cadence.to);
-  return (
-    (body.superTime ? 1.15 : 1) *
-    style.rate *
-    (1 + pace * style.gain + (onWater() ? CONFIG.cadence.water : 0))
-  );
-}
-export function skate({
-  t,
-  skateTime,
-  skating,
-  air,
-  glide,
-  pace,
-  turn,
-  steer,
-  state,
-  land,
-  progress,
-  strike,
-  kick,
-  running,
-  blend,
-  pivot,
-  spine,
-  head,
-  limbs,
-}) {
-  // Hold one skate under the hips while the other folds up. Shift
-  // shoulders a few frames later so the leading leg initiates each turn.
-  const phase = (skateTime * Math.PI * 2) / motion.period;
-  // Compress at the exchange, hold over one skate until the next push.
-  const at = ([slow, fast]) => slow + (fast - slow) * pace;
-  const stroke = (a) => -Math.tanh(style.hold * Math.sin(a)) / Math.tanh(style.hold);
-  const stride = skating ? stroke(phase) : 0;
-  const arms = skating ? stroke(phase - 0.18) * (1 - 0.48 * pace * style.arms) : 0;
-  const transfer = 1 - stride * stride;
-  const since = (((phase / Math.PI) % 1) + 1) % 1; // 0 right after changing legs, 1 before the next change
-  const sweep = skating ? style.sweep * (1 - THREE.MathUtils.smoothstep(since, ...style.until)) : 0;
-  // His path is a sine wave, so he draws an S on the road. The cosine is its slope:
-  // where he is heading. He turns and leans that way.
-  const path = skating ? Math.sin(phase - 0.35) : 0;
-  const heading = skating ? Math.cos(phase - 0.35) : 0;
-  const gather = skating ? style.gather * THREE.MathUtils.smoothstep(since, 0.68, 0.97) * (1 - transfer) : 0;
-  const glideSway = glide ? Math.sin(t * 5.2) : 0;
-  const breathe = Math.sin(t * 2.7);
-  const carve = skating ? state.carve || 0 : 0; // -1 going left, 1 going right
+// --- The pose of this moment ---
+export function skate({ t, skateTime, skating, air, pace, state, progress, strike, kick, running, blend, pivot, spine, head, limbs }) {
+  const cycle = (((skateTime / PERIOD) % 1) + 1) % 1;
+  const angle = cycle * Math.PI * 2;
+  const now = (list) => gait(list, pace);
+  const on = skating ? 1 : 0;
+  // His path on the road is a sine wave. The cosine is its slope: where he is heading.
+  const path = on * Math.sin(angle - 0.3);
+  const heading = on * Math.cos(angle - 0.3);
+  // The arms and shoulders follow the legs a little later.
+  const swing = (-on * Math.tanh(1.5 * Math.sin(angle - 0.45))) / Math.tanh(1.5);
+  const carve = on * (state.carve || 0); // -1 going left, 1 going right
   const sharp = Math.abs(carve);
-  const lean = carving.lean * sharp + (glide
-    ? 0.49
-    : air
-      ? 0.23
-      : skating
-        ? at(style.lean) +
-          0.22 * land +
-          0.09 * (1 - THREE.MathUtils.smoothstep(state.speed || 0, 0, 16))
-        : 0.18 + 0.025 * breathe);
-  const twist = THREE.MathUtils.degToRad(motion.twist);
-  const brake = Math.sin((Math.PI * (state.brake || 0)) / 0.26);
-  const calm = 1 - 0.6 * sharp; // less swinging while he steers, so he stays balanced
-  const bank = skating ? carving.bank * carve - style.tilt * calm * heading : 0;
-  const sway = skating ? style.sway * path : 0;
-  pivot.position.x += (sway - pivot.position.x) * blend;
-  pivot.position.y = 0;
-  if (!kick)
-    pivot.rotation.y += (style.steer * calm * heading - pivot.rotation.y) * blend;
-  pivot.rotation.z += (bank * 0.35 - pivot.rotation.z) * blend;
-  if (!kick) pivot.rotation.y += 0.85 * brake * blend;
-  spine(
-    lean +
-      0.34 * Math.sin(Math.PI * Math.min(1, progress / 0.26)) -
-      0.35 * strike +
-      (skating ? style.dip * transfer + 0.4 * gather : 0),
-    -twist * style.shoulders * calm * arms + (skating ? 0.32 * style.twist * Math.cos(phase) * transfer : 0),
-    bank * 0.65 + 0.04 * glideSway,
-  );
-  head(
-    -0.12 - 0.76 * lean + (skating ? 0.17 * transfer : 0),
-    twist * style.shoulders * calm * arms * 0.78 + 0.23 * style.twist * steer,
-    -(0.65 + 0.35 * sharp) * bank, // the head stays level
-  );
+  const breathe = 0.025 * Math.sin(t * 2.7);
+
+  const lean = skating ? now(GAITS.lean) + 0.06 * sharp + 0.07 * (1 - swing * swing) : air ? 0.23 : 0.18 + breathe;
+  // Roll: into his own curves, and more into the turns of the player.
+  const roll = CARVE.roll * carve - 0.13 * heading * (1 - 0.6 * sharp);
+
+  pivot.position.x += (now(GAITS.sway) * path * (1 - 0.4 * sharp) - pivot.position.x) * blend;
+  if (!kick) pivot.rotation.y += (0.2 * heading * (1 - 0.6 * sharp) - pivot.rotation.y) * blend;
+  pivot.rotation.z += (roll * 0.4 - pivot.rotation.z) * blend;
+  spine(lean + 0.34 * Math.sin(Math.PI * Math.min(1, progress / 0.26)) - 0.35 * strike, -0.36 * swing * (1 - 0.5 * now(GAITS.sweep)), roll * 0.6);
+  // The head stays level and looks down the road.
+  head(-0.12 - 0.8 * lean, 0.3 * swing * (1 - 0.5 * now(GAITS.sweep)) - 0.12 * carve, -roll);
+
+  const low = now(GAITS.low) + CARVE.low * sharp;
+  const hips = skating ? curve(HIPS, 1, (cycle * 2) % 1) - low : 0.95 + breathe * 0.3;
   for (const l of limbs) {
-    const s = l.side;
-    const push = Math.max(0, s * stride);
-    const load = Math.max(0, -s * stride);
-    const reach = 0.5 - 0.5 * s * arms;
-    const drive = skating ? Math.max(0, -s * Math.cos(phase)) * transfer * style.cross : 0;
-    const out = push * sweep; // the free leg is still swinging out to the side
-    const flex = 0.55 * brake + land * 0.72 + carving.crouch * sharp * load;
-    const knee = air
-      ? 0.93
-      : skating
-        ? at(style.knee) + gather * (1 - push) + motion.compression * transfer + at(style.fold) * push - 0.89 * drive - style.stretch * out
-        : motion.crouch + 0.03 * breathe;
-    const thigh = air
-      ? -0.48 + s * (0.38 + 0.12 * glideSway)
-      : skating
-        ? at(style.thigh) - 0.6 * gather * (1 - push) - 0.58 * transfer + at(style.behind) * push - 0.04 * load + 0.52 * drive + style.push * out
-        : -0.55 * knee + s * 0.105;
-    const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive + at(style.side) * out + carving.wide * sharp * push : 0.12;
-    {
-      l.thigh(thigh - flex * 0.54, 0.13 * turn, s * spread);
-      l.knee(knee + flex, 0, 0);
-      // The supporting sole stays level. The raised sole faces the chase camera.
-      l.ankle(
-        air ? -0.2 : -(thigh + knee + 0.46 * flex) + 1.66 * push + 0.61 * drive,
-        -s * (0.12 + 0.11 * load),
-        -s * spread * 0.8,
-      );
+    const s = l.side; // 1 is his left leg, -1 his right leg
+    const size = l.leg[0] + l.leg[1];
+    const time = (cycle + (s === 1 ? 0.5 : 0)) % 1; // the legs are half a cycle apart
+    if (air) {
+      l.thigh(-0.48 + s * 0.38, 0, s * 0.15);
+      l.knee(0.93, 0, 0);
+      l.ankle(-0.2, -s * 0.12, -s * 0.12);
+    } else {
+      const up = skating ? curve(FOOT, 3, time) : 0;
+      const push = skating ? smoothstep(time, 0, 0.09) * (1 - smoothstep(time, 0.3, 0.5)) : 0;
+      let out = skating ? curve(FOOT, 1, time) * (1 + (now(GAITS.wide) - 1 + CARVE.wide * sharp) * push) : 0.26;
+      const back = skating ? curve(FOOT, 2, time) * now(GAITS.long) : -0.04 * s;
+      out += s * CARVE.shift * carve; // in a turn his feet swing out from under him
+      const { hip, knee, spread } = bendLeg(l.leg, (out - 0.1) * size, back * size, (hips - Math.max(0, up)) * size);
+      l.thigh(hip, 0, s * spread);
+      l.knee(knee, 0, 0);
+      // A foot on the road stays flat. A lifted foot tips over and shows its sole.
+      const tip = smoothstep(up, 0.03, 0.3);
+      l.ankle(-(hip + knee) + 1.35 * tip, -s * (0.1 + 0.3 * push * (1 - tip)), -s * (spread + SPLAY) * 0.8 * (1 - 0.6 * tip));
     }
-    if (glide) {
-      l.arm(-lean + 0.28 + 0.1 * s * glideSway, 0, s * (1.21 + 0.08 * glideSway));
-      l.elbow(-0.16, 0, 0);
-    } else if (skating) {
-      // One arm swings out wide for balance while the other crosses in front.
-      // At high speed both arms sweep back, like a speed skater at full pace.
-      const back = pace * style.arms;
-      const front = style.forward + 0.75 * back;
-      const wide = style.backward + 0.95 * back;
-      l.arm(
-        THREE.MathUtils.lerp(front, wide, reach),
-        -0.36 * s * reach,
-        s * (0.3 + (motion.spread - 0.45 * back) * reach) - bank,
-      );
-      l.elbow(-1.05 + 0.85 * reach + 0.3 * back * (1 - reach), 0, s * 0.15);
+    if (skating) {
+      const reach = 0.5 - 0.5 * s * swing; // 0: across the chest, 1: out wide
+      const big = now(GAITS.swing);
+      const swept = now(GAITS.sweep);
+      const x = lerp(-0.45, 0.2, reach) + lerp(-0.75, 0.35, reach) * big;
+      const z = 0.3 + 0.75 * reach * big;
+      l.arm(lerp(x, 0.72 + 0.35 * (reach - 0.5), swept), -0.3 * s * reach * big, s * lerp(z, 0.42 + 0.25 * reach, swept) - roll * 0.5);
+      l.elbow(lerp(-1.05 + 0.85 * reach, -0.15, swept), 0, s * 0.12);
+      l.wrist(-0.12, 0, s * 0.22 * reach);
     } else {
       l.arm(air ? 0.17 : 0.05 + 0.14 * s, 0, s * (air ? 0.69 : 0.13));
       l.elbow(air ? -0.11 : -0.69, 0, -s * 0.08);
+      l.wrist(-0.12, 0, -s * 0.065);
     }
-    l.wrist(-0.12, 0, s * (skating ? 0.22 * reach : -0.065));
     const curl = kick ? 0.96 : running || air ? 0.16 : 0.55;
     l.fingers.forEach(([base, middle, tip], index) => {
       base((index - 1.5) * (running ? 0.125 : 0.033), 0, -s * curl * 0.89);

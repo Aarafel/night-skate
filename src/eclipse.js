@@ -65,6 +65,7 @@ export async function eclipse(scene) {
       lower = align(0.27, -0.96, 0.03);
     return {
       side,
+      leg: [0.309, 0.552], // thigh and shin in metres
       thigh: drive('Thigh_' + id),
       knee: drive('Calf_1_' + id),
       ankle: drive('Foot_' + id),
