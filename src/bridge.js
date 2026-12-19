@@ -159,6 +159,7 @@ export function bridge(scene) {
     project: { value: new T.Matrix4() },
     feet: { value: new V() },
     hot: { value: 0 },
+    heat: { value: 0 },
     flood: { value: 0 },
     haze: { value: mood.fog },
     neon: { value: mood.neon },
@@ -169,7 +170,7 @@ export function bridge(scene) {
     new T.ShaderMaterial({
       uniforms,
       vertexShader: `uniform mat4 project;varying vec4 clip;varying vec3 wp;void main(){vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;clip=project*w;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `uniform sampler2D city;uniform float clock,hot,flood;uniform vec3 feet,haze,neon,sky;varying vec4 clip;varying vec3 wp;
+      fragmentShader: `uniform sampler2D city;uniform float clock,hot,flood,heat;uniform vec3 feet,haze,neon,sky;varying vec4 clip;varying vec3 wp;
  float h(vec2 p){return fract(sin(dot(p,vec2(45.72,95.17)))*4789.5);}
  float n(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
  void main(){vec2 p=vec2(wp.x,mod(wp.z,2700.));vec2 uv=clip.xy/clip.w*.5+.5;
@@ -179,6 +180,11 @@ export function bridge(scene) {
  // Puddles join into one sheet of water as the flood rises.
  float wet=smoothstep(0.,1.,flood+.5*(pool-.5)*sin(flood*3.14159));
  rip+=.09*sin(wp.x*5.+clock*3.+sin(p.y*1.4));
+ // The V-shaped wave behind Shadow: two ridges that move apart with distance.
+ vec2 behind=wp.xz-feet.xz;
+ float ridge=abs(behind.x)-.34*behind.y;
+ float vWave=step(0.,behind.y)*exp(-ridge*ridge*5.)*exp(-behind.y*.09)*sin(behind.y*3.-clock*14.+abs(behind.x)*4.);
+ rip+=wet*(.25+.55*heat)*vWave;
  float wave=mix(grain*.004+rip*.005,rip*.073,wet);
  vec3 ref=textureLod(city,clamp(uv+vec2(wave*.24,wave),.002,.998),mix(2.1,.6,max(wet,pool))).rgb;
  float fres=pow(1.-normalize(cameraPosition-wp).y,3.);
@@ -192,6 +198,9 @@ export function bridge(scene) {
  c+=wet*(.35+.65*sky)*pow(max(0.,rip*1.65),8.);
  vec2 q=wp.xz-feet.xz;c+=hot*wet*vec3(.36,.16,.016)*exp(-abs(q.x+wave*6.)*2.7-abs(q.y)*.41);c*=1.-.84*exp(-dot(q*vec2(1.4,1.),q*vec2(1.4,1.))*1.9);
  c+=mix(vec3(.64,.024,.002),vec3(.97,.45,.018),hot)*exp(-abs(q.x)*2.-abs(q.y)*.8)*(.29+grain*.22);
+ // The trail lights up the water around it.
+ float streak=smoothstep(-.6,.6,behind.y)*exp(-abs(behind.x+wave*9.)*.95)*exp(-max(0.,behind.y)*.13);
+ c+=wet*heat*streak*(.5+1.4*max(0.,rip))*mix(vec3(.75,.13,.07),vec3(.8,.46,.08),hot);
  gl_FragColor=vec4(mix(c,haze,smoothstep(18.,130.,length(cameraPosition-wp))*.92),1.);
  #include <colorspace_fragment>
  }`,
@@ -200,7 +209,7 @@ export function bridge(scene) {
   road.rotation.x = -Math.PI / 2;
   scene.add(road);
   let last = -1;
-  return (renderer, camera, t, actor, hot, s) => {
+  return (renderer, camera, t, actor, hot, s, heat) => {
     const lap = Math.floor((s - 60) / PERIOD);
     city.position.z = -lap * PERIOD;
     copy.position.z = -(lap + 1) * PERIOD;
@@ -211,6 +220,7 @@ export function bridge(scene) {
     uniforms.clock.value = t;
 
     uniforms.hot.value = hot;
+    uniforms.heat.value = Math.min(1, heat);
     uniforms.feet.value.copy(actor.position);
     if (t >= last && t - last < 0.014) return;
     last = t;

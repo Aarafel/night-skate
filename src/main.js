@@ -142,7 +142,7 @@ function draw(dt) {
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, target, mode, finish);
   lighting(view.camera, p, clock, info.heat, info.golden);
-  reflect(renderer, view.camera, clock, info.actor.root, Number(info.golden), p.s);
+  reflect(renderer, view.camera, clock, info.actor.root, Number(info.golden), p.s, info.heat);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
   present(scene, view.camera, clock, inMenu ? 0 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4);
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);

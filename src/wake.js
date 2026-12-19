@@ -162,7 +162,7 @@ export function createWake(scene) {
       if (d.p.y < height(-d.p.z)) continue;
       const size = Math.min(1, d.life * 9);
       matrix.position.copy(d.p);
-      matrix.scale.set(0.011 * size, 0.008 * size, 0.035 * size);
+      matrix.scale.set(0.011, 0.009, 0.055).multiplyScalar(size);
       matrix.lookAt(d.p.x + d.v.x, d.p.y + d.v.y, d.p.z + d.v.z);
       matrix.updateMatrix();
       spray.setMatrixAt(spray.count++, matrix.matrix);

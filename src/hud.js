@@ -45,7 +45,7 @@ function hint(p) {
   if (p.attack) return [attackHint(p.attack), red];
   if (fighting && p.window > p.time) return ['F   TELEPORT KICK', gold];
   if (fighting && isSuper(p)) return ['F   KICK        E   CHAOS BLAST', gold];
-  if (p.chaos >= 100) return ['E   BECOME SUPER SHADOW', gold];
+  if (p.chaos >= 100 && !isSuper(p)) return ['E   BECOME SUPER SHADOW', gold];
   if (stageId(p) === 'escape') {
     const x = gateX(Math.min(p.gate, GATES - 1));
     return ['GATES   ' + (x < -1 ? '◄ LEFT' : x > 1 ? 'RIGHT ►' : 'CENTER'), gold];

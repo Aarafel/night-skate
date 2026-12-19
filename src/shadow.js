@@ -14,7 +14,8 @@ export async function loadShadow(reference = null) {
   const glow = glowMap();
   const bones = new Map();
   const cfg = CONFIG.shadow;
-  const outlines = [];
+  const outlines = [],
+    eyes = [];
   const ink = new THREE.MeshBasicMaterial({ color: 0x030917, side: THREE.BackSide });
   const viewport = new THREE.Vector2();
   ink.onBeforeCompile = (shader) => {
@@ -43,6 +44,7 @@ export async function loadShadow(reference = null) {
       mat.emissiveMap = mat.map;
       mat.emissive.setHex(mat.name.includes('eye') ? 0xb5a699 : 0x504a48);
     }
+    if (mat.name.includes('eye')) eyes.push(mat);
     const shoe = mat.name.includes('shoes');
     mat.roughness = shoe
       ? cfg.gloss
@@ -294,6 +296,12 @@ export async function loadShadow(reference = null) {
     toes: [joint('Toe_R'), joint('Toe_L')],
     heels,
     restAngles,
+    chest: joint('Spine'),
+    // Eyes turn from natural to burning red with the chaos level.
+    glowEyes(heat) {
+      const k = THREE.MathUtils.smoothstep(heat, 0.4, 1);
+      for (const eye of eyes) eye.emissive.setRGB(0.46 + 1.5 * k, 0.38 + 0.1 * k, 0.32);
+    },
     hands: [joint('Hand_R'), joint('Hand_L')],
     skates: true,
     spinBall,

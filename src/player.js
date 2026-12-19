@@ -5,6 +5,9 @@ import { createAura } from './aura.js';
 import { createWake } from './wake.js';
 import { createTrails } from './trails.js';
 import { createPlume } from './plume.js';
+import { createBodyEnergy } from './energy.js';
+import { createSplash } from './splash.js';
+import { waterDepth } from './course.js';
 import { powerEffects } from './power.js';
 import { KICK, CONTACT } from './combat.js';
 import { COMBO_BEATS, COMBO_TIME, isSuper, level } from './rules.js';
@@ -42,11 +45,13 @@ export async function createPlayer(scene) {
     wake = createWake(scene),
     trails = createTrails(scene),
     plume = createPlume(scene),
+    splash = createSplash(scene),
+    energy = createBodyEnergy(scene),
     power = powerEffects(scene),
     bolt = makeBolt(scene);
   const spot = new T.Vector3();
   let heat = 0;
-  const clearTrails = () => [wake, trails, plume].forEach((trail) => trail.clear());
+  const clearTrails = () => [wake, trails, plume, splash].forEach((trail) => trail.clear());
 
   return {
     clear() {
@@ -108,7 +113,10 @@ export async function createPlayer(scene) {
         wake.update(actor, state, t);
         trails.update(actor, state, t);
         plume.update(p, t, Math.max(0, heat - 0.1), golden);
+        splash.update(p, t, waterDepth(), Math.min(1, heat), golden);
       }
+      energy(actor, t, vanished || !moving ? 0 : heat, golden);
+      actor.glowEyes(golden ? 0.4 : heat);
       aura(actor.root, t, vanished ? 0 : state.superTime, 0);
       const blast = p.real - p.blast;
       const finisher = hit?.combo && hit.time > 1.95 ? hit.time - 1.95 : 99;

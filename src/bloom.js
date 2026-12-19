@@ -54,6 +54,13 @@ export function createBloom(renderer) {
         color+=rays*shaft*rayTint*.085;
       }
       vec2 p=v-.5;float r=length(p);
+      // High speed stretches the edges of the picture away from the centre.
+      float stretch=smoothstep(.5,1.,speed)*smoothstep(.2,.62,r);
+      if(stretch>0.){
+        vec3 sum=vec3(0.);
+        for(int i=0;i<8;i++)sum+=texture2D(frame,v-p*stretch*.16*(float(i)+grain(v+fract(clock)))/8.).rgb;
+        color=mix(color,sum/8.,stretch);
+      }
       float edge=smoothstep(${CONFIG.speed.edge},.5,max(abs(p.x),abs(p.y)));
       if(speed>0. && edge>0.){
         float a=atan(p.y,p.x)*float(${CONFIG.speed.rays});
