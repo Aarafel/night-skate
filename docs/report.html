@@ -87,7 +87,7 @@
 vec3  R        = reflect(-L, N);                      // light ray after it bounces
 float specular = pow(max(dot(R, V), 0.), shininess);  // bounce meets the eye</pre>
 <p>Here <code>N</code> is the direction the surface faces, <code>L</code> points to the light and <code>V</code> points to the camera. Pressing L during the game shows each part alone, as in Figure 1. Characters, crates and drones use the physically based material of Three.js, which describes a surface by roughness and metalness.</p>
-<figure><img src="img/phong.jpg" alt="Four views of the lighting parts"><figcaption>Figure 1. The same scene with full Phong lighting (top left), ambient only (top right), diffuse only (bottom left) and specular only (bottom right). Only the rings change.</figcaption></figure>
+<figure><img src="img/phong.jpg" alt="Four views of the lighting parts"><figcaption>Figure 1. The bridge with full Phong lighting (top left), ambient only (top right), diffuse only (bottom left) and specular only (bottom right). Only the rings use this shader, so only they change.</figcaption></figure>
 
 <h3>4.2 Camera and transformations</h3>
 <p>Every point goes through three matrices: <b>model</b> (place the object in the world), <b>view</b> (move the world in front of the camera) and <b>projection</b> (make distant things smaller). In the hand-written shaders this is visible as <code>projectionMatrix * viewMatrix * modelMatrix * position</code>.</p>
@@ -144,7 +144,7 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, { wave: true })] }),</pre>
 <p>The rules run in small equal steps, about 120 per second, so jumps and collisions behave the same on slow and fast computers.</p>
 <h3>Testing</h3>
-<p>Because the rules are separate, a robot can play the whole game in a test without a browser. Nineteen automatic tests check that robots of different skill can finish at different frame rates, that every boss attack can be dodged, that a dash covers exactly one lane and bounces off the wall, that ring patterns stay on the road, that laser gates hurt only beside the gap, that Super Shadow works once per fight, and that doing nothing loses the game. The dash test found a real crash before any player did.</p>
+<p>Because the rules are separate, a robot can play the whole game in a test without a browser. Nineteen automatic tests check that robots of different skill can finish at different frame rates, that every boss attack can be dodged, that a dash covers exactly one lane and bounces off the wall, that ring patterns stay on the road, that laser gates hurt only beside the gap, that Super Shadow works once per fight, and that doing nothing loses the game. The dash test found a real crash when Shadow hit the side wall.</p>
 <h3>Performance</h3>
 <p>Towers, railings, bridge cables, rings and sparks are drawn with instancing, which draws many copies in one call. This cut the number of draw calls from more than 1000 to about 140. Reflections use a smaller 960 x 540 picture, and deep inside the tunnel the city and the mirror are not drawn at all. Everything is drawn once while loading, so the graphics card prepares its shaders before the game starts. If the frame rate stays below 48, the game lowers its resolution. In automatic runs on a laptop's built-in Intel graphics, the game averaged <b>about 60 frames per second</b>.</p>
 
