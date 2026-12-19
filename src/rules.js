@@ -1,0 +1,403 @@
+// Game rules: speed levels, stages, damage and boss fights. No graphics here,
+// so rules.test.mjs can play the whole game without a browser.
+import { cadence } from './skating.js';
+import { KICK, CONTACT } from './combat.js';
+import { BOSSES, startAttack, stepAttack } from './attacks.js';
+import { ROAD, clamp, ringX, ringS, ringValue, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
+
+export const STAGES = [
+  { id: 'run', name: 'MOONLIGHT BRIDGE' },
+  { id: 'eclipse', name: 'ECLIPSE' },
+  { id: 'flood', name: 'FLOOD DISTRICT' },
+  { id: 'doom', name: 'BLACK DOOM' },
+  { id: 'escape', name: 'SUNRISE' },
+];
+export const SPEEDS = [28, 37, 47]; // Metres per second at chaos levels 1 to 3.
+export const SUPER_SPEED = 62;
+export const SUPER_TIME = 12;
+export const COMBO_BEATS = [0.35, 0.75, 1.15, 1.95];
+export const COMBO_TIME = 2.3;
+export const COST = { spear: 5, control: 35 };
+export const MAX_HP = 5;
+
+const never = -99;
+export function fresh() {
+  const p = {
+    // Clocks: `time` slows down during Chaos Control, `real` does not.
+    time: 0, real: 0, stage: 0, stageAge: 0, stageStart: 0,
+    // Body
+    x: 0, y: 0, s: 0, vx: 0, vy: 0, speed: 0, turn: 0, skate: 0,
+    // Resources
+    hp: MAX_HP, rings: 0, chaos: 0, superLeft: 0,
+    // Moments when something last happened, used by rules and animation
+    dash: never, dashSide: 0, dashX: 0, hurt: never, strike: never, shot: never, spear: null,
+    superAt: never, superEnd: never, blast: never, combo: never, slowUntil: never, hitReal: never, levelUp: never,
+    // Course
+    next: 0, objects: [], gate: 0,
+    // Fight
+    boss: null, attack: null, window: 0, outro: 0,
+    // Score
+    pickups: 0, dodges: 0, attacks: 0, hits: 0, smashed: 0, score: 0, deaths: 0, comboHits: 0,
+    notice: '', noticeUntil: 0, result: '', tapKey: '', tapTime: never,
+  };
+  enterStage(p, 0);
+  return p;
+}
+
+export const stageId = (p) => STAGES[p.stage].id;
+export const isSuper = (p) => p.superLeft > 0;
+export const isSlow = (p) => p.real < p.slowUntil;
+export const inCombo = (p) => p.real - p.combo < COMBO_TIME;
+export const level = (p) => (isSuper(p) ? 4 : p.chaos >= 67 ? 3 : p.chaos >= 34 ? 2 : 1);
+
+function say(p, text) {
+  p.notice = text;
+  p.noticeUntil = p.real + 1.1;
+}
+function enterStage(p, index) {
+  p.stage = index;
+  p.stageAge = 0;
+  p.stageStart = p.s;
+  p.objects = layout(stageId(p), p.s + SEGMENT);
+  p.attack = null;
+  p.window = 0;
+  p.gate = 0;
+  const rules = BOSSES[stageId(p)];
+  p.boss = rules ? { ...rules, id: stageId(p), max: rules.hp, x: 3, gap: 40, rest: 3.4, count: 0, last: '' } : null;
+  if (stageId(p) === 'escape') {
+    p.superLeft = 99;
+    p.superAt = p.real;
+  }
+}
+// After losing, try the same stage again. The clock keeps running.
+export function retry(p) {
+  p.deaths++;
+  p.hp = MAX_HP;
+  p.rings = Math.max(20, p.rings);
+  p.chaos = 34;
+  p.superLeft = p.outro = p.x = p.y = p.vy = 0;
+  p.combo = p.strike = p.slowUntil = p.hurt = never;
+  p.spear = null;
+  p.result = '';
+  enterStage(p, p.stage);
+  // Each retry makes the boss 20% weaker, so nobody gets stuck.
+  p.tries = (p.tries || 0) + 1;
+  if (p.boss) p.boss.hp = p.boss.max = Math.round(p.boss.max * 0.8 ** p.tries);
+}
+export function rank(p) {
+  const dodged = p.attacks ? p.dodges / p.attacks : 0;
+  const n = 50 * dodged + Math.max(0, 30 - 5 * p.hits) + Math.min(20, p.pickups / 9) - 15 * p.deaths;
+  return n >= 85 ? 'S' : n >= 68 ? 'A' : n >= 48 ? 'B' : 'C';
+}
+
+function addChaos(p, amount) {
+  if (isSuper(p)) return;
+  const before = level(p);
+  p.chaos = clamp(p.chaos + amount, 0, 100);
+  if (level(p) > before) p.levelUp = p.real;
+  return level(p) > before;
+}
+function hurt(p, fx) {
+  if (p.real - p.hurt < 1.4 || p.outro) return;
+  p.hurt = p.real;
+  p.hits++;
+  p.rings = Math.max(0, p.rings - 10);
+  fx('hurt');
+  // Super Shadow cannot lose health, but every hit burns two seconds of power.
+  if (isSuper(p)) {
+    if (stageId(p) !== 'escape') p.superLeft = Math.max(0.01, p.superLeft - 2);
+    return;
+  }
+  p.hp--;
+  p.chaos = Math.max(0, p.chaos - 34);
+  if (p.hp <= 0) p.result = 'down';
+}
+function damage(p, amount, fx, beat = 0) {
+  const b = p.boss;
+  if (!b || p.outro) return;
+  const half = b.hp > b.max / 2;
+  b.hp = Math.max(0, b.hp - amount);
+  p.hitReal = p.real;
+  p.score += Math.round(amount * 50);
+  fx('hit', beat);
+  if (half && b.hp <= b.max / 2 && b.hp > 0) {
+    b.rage = p.real;
+    b.rest = Math.max(b.rest, 1.5);
+    say(p, b.name + ' IS ENRAGED');
+    fx('rage');
+  }
+  if (!b.hp) {
+    p.outro = 2.6;
+    p.attack = null;
+    p.window = 0;
+    p.score += 3000;
+    fx('defeat');
+  }
+}
+function smash(p, o, fx) {
+  o.gone = p.real;
+  p.smashed++;
+  p.score += 300;
+  p.rings += 3;
+  addChaos(p, 8);
+  fx('explosion');
+}
+
+// Key presses. Held keys (steering, pace) are read in tick().
+export function command(p, key, fx) {
+  if (p.result || inCombo(p) || p.outro) return;
+  const kicking = p.time - p.strike < KICK;
+  const fighting = p.boss && p.stageAge > 2.4;
+  if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(key)) {
+    const side = key === 'KeyD' || key === 'ArrowRight' ? 1 : -1;
+    if (p.tapKey === key && p.real - p.tapTime < 0.28 && p.real - p.dash > 0.6) {
+      p.dash = p.real;
+      p.dashSide = side;
+      p.dashX = p.x;
+      fx('launch');
+    }
+    p.tapKey = key;
+    p.tapTime = p.real;
+  } else if (key === 'Space') {
+    if (p.y === 0 && !kicking) {
+      p.vy = 11;
+      fx('jump');
+    }
+  } else if (key === 'KeyV') {
+    if (p.spear || p.real - p.shot < 0.4) return;
+    if (p.rings < COST.spear) return say(p, '5 RINGS NEEDED');
+    const target = p.objects.find((o) => o.type === 'drone' && !o.gone && o.s - p.s > 2 && o.s - p.s < 75);
+    if (!target && !fighting) return say(p, 'NO TARGET');
+    p.rings -= COST.spear;
+    p.shot = p.real;
+    p.spear = { age: 0, target, x: p.x, y: p.y + 1, s: p.s };
+    fx('arc');
+  } else if (key === 'KeyF') {
+    if (!fighting || kicking) return;
+    if (isSlow(p)) {
+      p.combo = p.real;
+      p.comboHits = 0;
+      p.attack = null;
+    } else {
+      // Super Shadow breaks the guard by himself. Normal Shadow needs a dodge first.
+      if (!isSuper(p) && p.window <= p.time) return say(p, 'DODGE FIRST');
+      if (isSuper(p) && p.time - p.strike < 1.15) return;
+      p.strike = p.time;
+      p.window = 0;
+    }
+    p.side = p.boss.x > 0 ? -1 : 1;
+    p.startX = p.x;
+    p.endX = clamp(p.boss.x, -5, 5);
+    p.vy = p.y = 0;
+    fx('snap');
+  } else if (key === 'KeyX') {
+    if (isSlow(p)) return;
+    if (!isSuper(p) && p.chaos < COST.control) return say(p, 'NOT ENOUGH CHAOS');
+    if (isSuper(p)) p.superLeft = Math.max(0.5, p.superLeft - 3);
+    else p.chaos -= COST.control;
+    p.slowUntil = p.real + 3;
+    fx('control');
+  } else if (key === 'KeyE') {
+    if (isSuper(p)) {
+      // Chaos Blast: spend the rest of the Super form on one explosion.
+      if (stageId(p) === 'escape' || p.real - p.superAt < 1) return;
+      p.superLeft = 0;
+      p.superEnd = p.blast = p.real;
+      p.chaos = 34;
+      p.attack = null;
+      for (const o of p.objects)
+        if (!o.gone && o.type !== 'pad' && o.s > p.s && o.s < p.s + 90) smash(p, o, () => {});
+      fx('explosion');
+      if (fighting) damage(p, 26, fx, 4);
+    } else if (p.chaos >= 100) {
+      p.superLeft = SUPER_TIME;
+      p.superAt = p.real;
+      p.hurt = p.real; // Brief safety while transforming.
+      fx('surge');
+    } else say(p, 'FILL THE CHAOS BAR');
+  }
+}
+
+// Advance the game by dt seconds.
+export function tick(p, keys, dt, fx) {
+  if (p.result) return;
+  p.real += dt;
+  const combo = inCombo(p);
+  const world = dt * (combo || isSlow(p) ? 0.18 : p.outro > 1.4 ? 0.35 : 1);
+  p.time += world;
+  p.stageAge += world;
+
+  movePlayer(p, keys, dt, world, combo);
+  collectRings(p, fx);
+  touchObjects(p, world, fx);
+  moveSpear(p, world, fx);
+  if (p.boss) fight(p, dt, world, combo, fx);
+  else if (stageId(p) === 'escape') passGates(p, fx);
+  else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p))) enterStage(p, p.stage + 1);
+}
+
+function movePlayer(p, keys, dt, world, combo) {
+  const steer = Number(!!(keys.KeyD || keys.ArrowRight)) - Number(!!(keys.KeyA || keys.ArrowLeft));
+  const ease = (rate) => 1 - Math.exp(-rate * dt);
+  if (isSuper(p)) {
+    if (stageId(p) !== 'escape' && !p.outro) p.superLeft = Math.max(0, p.superLeft - world);
+    if (!p.superLeft) {
+      p.superEnd = p.real;
+      p.chaos = 34;
+    }
+  } else if (!p.boss) p.chaos = Math.max(0, p.chaos - 0.7 * world);
+
+  p.turn += (steer - p.turn) * ease(13);
+  p.vx += (steer * (12.5 + level(p)) - p.vx) * ease(15);
+  if (combo) p.vx = 0;
+  const dash = p.real - p.dash < 0.17 ? p.dashSide * 20 : 0;
+  p.x = clamp(p.x + (p.vx + dash) * dt, -ROAD, ROAD);
+  p.vy -= 30 * world;
+  p.y = Math.max(0, p.y + p.vy * world);
+  if (!p.y) p.vy = 0;
+
+  const pace = keys.KeyW || keys.ArrowUp ? 4 : keys.KeyS || keys.ArrowDown ? -6 : 0;
+  const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
+  p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
+  p.s += p.speed * world;
+  p.skate += dt * (world / dt) ** 0.5 * cadence(p);
+}
+
+function collectRings(p, fx) {
+  while (ringS(p.next) <= p.s + 0.8) {
+    const i = p.next++;
+    // The faster you skate, the wider the pickup reach.
+    if (stageId(p) === 'escape' || Math.abs(p.x - ringX(i)) > 1.7 + 0.15 * level(p) || p.y > 2.3) continue;
+    p.pickups++;
+    p.rings += ringValue(i);
+    p.score += 100 * ringValue(i);
+    if (addChaos(p, ringValue(i) > 1 ? 4 : 1.2)) fx('charge');
+    else fx('ring');
+  }
+}
+
+function touchObjects(p, world, fx) {
+  for (const o of p.objects) {
+    if (o.gone) continue;
+    const d = o.s - p.s;
+    if (o.type === 'mover') o.x = 4.6 * Math.sin(p.time * 1.7 + o.id);
+    if (o.hit || d > 1 || d < -2) continue;
+    const near = Math.abs(o.x - p.x);
+    if (o.type === 'pad') {
+      if (near > 2 || p.y > 1) continue;
+      o.hit = true;
+      p.speed += 14;
+      addChaos(p, 14);
+      fx('charge');
+      continue;
+    }
+    const touching =
+      o.type === 'wall' ? p.y < 1.05 : o.type === 'drone' ? near < 1.25 && p.y < 3 : near < 2 && p.y < 2;
+    if (!touching) continue;
+    o.hit = true;
+    // A spinning jump or the Super form destroys drones. Super also breaks blocks.
+    if (isSuper(p) || (o.type === 'drone' && p.y > 0.35)) {
+      smash(p, o, fx);
+      if (o.type === 'drone' && p.y > 0.35) p.vy = 8;
+    } else if (p.real - p.dash > 0.22) {
+      o.gone = p.real;
+      hurt(p, fx);
+    }
+  }
+}
+
+function moveSpear(p, world, fx) {
+  const a = p.spear;
+  if (!a) return;
+  a.age += world;
+  if (a.age < 0.3) return;
+  p.spear = null;
+  if (a.target) {
+    if (!a.target.gone) smash(p, a.target, fx);
+  } else if (p.boss) damage(p, isSuper(p) ? 5 : 1.5 + 0.5 * level(p), fx);
+}
+
+function fight(p, dt, world, combo, fx) {
+  const b = p.boss,
+    rage = b.hp <= b.max / 2;
+  if (p.outro) {
+    p.outro -= dt;
+    if (p.outro <= 0) {
+      p.outro = 0;
+      p.hp = Math.min(MAX_HP, p.hp + 2);
+      p.strike = p.combo = never;
+      p.tries = 0;
+      enterStage(p, p.stage + 1);
+    }
+    return;
+  }
+  // Follow the player. Eclipse skates just ahead, Doom floats further away.
+  const doom = b.id === 'doom';
+  const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -2.9 : 2.9), -5.4, 5.4);
+  b.gap += ((doom ? 19 : 6) - b.gap) * (1 - Math.exp(-2.6 * world));
+
+  if (combo) {
+    const before = p.real - dt - p.combo,
+      now = p.real - p.combo;
+    p.x = p.endX;
+    COMBO_BEATS.forEach((beat, i) => {
+      if (i && before < beat - 0.16 && now >= beat - 0.16) fx('snap');
+      if (before >= beat || now < beat) return;
+      p.comboHits = i + 1;
+      if (i === 3) fx('explosion');
+      damage(p, i === 3 ? 12 : 5, fx, i + 1);
+    });
+    b.rest = Math.max(b.rest, 1);
+    return;
+  }
+  const since = p.time - p.strike;
+  if (since < KICK) {
+    if (since > 0.3 * KICK) p.x = p.endX;
+    if (since - world < CONTACT * KICK && since >= CONTACT * KICK)
+      damage(p, isSuper(p) ? 17 : 8 + 2 * level(p), fx, 1);
+    return;
+  }
+  b.x += (goal - b.x) * (1 - Math.exp(-2.8 * world));
+
+  if (!p.attack) {
+    b.rest -= world;
+    if (b.rest > 0) return;
+    const pool = (rage ? b.two : b.one).filter((k) => k !== b.last);
+    b.last = (!rage && b.first[b.count]) || pool[Math.floor(Math.random() * pool.length)];
+    b.count++;
+    p.attacks++;
+    p.attack = startAttack(b.last, p, rage);
+    fx('attack', b.last);
+    return;
+  }
+  const a = p.attack;
+  const over = stepAttack(a, p, world, (s, touched) => {
+    if (s !== a) fx(s.wave ? 'wave' : 'impact');
+    if (!touched || p.real - p.dash < 0.24) return;
+    a.clean = false;
+    hurt(p, fx);
+  });
+  if (!over || p.result) return;
+  p.attack = null;
+  b.rest = rage ? 1.15 : 1.6;
+  if (!a.clean) return;
+  // A clean dodge opens the guard and charges Chaos.
+  p.dodges++;
+  p.window = p.time + 1.6;
+  p.rings += 5;
+  p.score += 250;
+  addChaos(p, 16);
+  fx('perfect');
+}
+
+function passGates(p, fx) {
+  if (p.s < p.stageStart + SEGMENT + p.gate * GATE_GAP) return;
+  if (Math.abs(p.x - gateX(p.gate)) < 2.5) {
+    p.score += 1000;
+    fx('gate');
+  }
+  if (++p.gate < GATES) return;
+  p.result = 'win';
+  fx('win');
+}
+export const gateS = (p, i) => p.stageStart + SEGMENT + i * GATE_GAP;

@@ -1,20 +1,64 @@
-// The showcase bridge is level. Distance increases along world -Z.
-export const SECTION = 384,
-  center = () => 0,
-  height = () => 0,
-  floorAt = () => 0,
-  inLoop = () => false;
-export const waterDepth = (s) => {
-  const a = Math.max(0, Math.min(1, (s - 710) / 145, (1510 - s) / 160));
-  return a * a * (3 - 2 * a);
-};
-export const onWater = (s) => waterDepth(s) > 0.12;
-export const ringPath = (i) => (i < 7 ? 0 : Math.sin((i - 7) * 0.29) * 2.75);
-export const ringZ = (i) => 17 + i * 10;
+// The course: what the road looks like ahead of the player.
+// The bridge is straight. Distance `s` grows as Shadow skates towards -Z.
+import { randomSource } from './random.js';
+
+export const ROAD = 6.8; // Furthest the player can steer from the centre line.
+export const LANES = [-4.6, 0, 4.6];
+export const RING_GAP = 10; // Metres between two rings.
+export const SEGMENT = 80; // One segment holds eight rings and one obstacle.
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const gates = [
-  { at: 56.35, x: -2.8 },
-  { at: 57.6, x: 3 },
-  { at: 58.82, x: -2.6 },
-  { at: 60, x: 0 },
-];
+
+// How flooded the road is (0 dry, 1 deep). The stage mood changes it.
+export const flood = { level: 0 };
+export const waterDepth = () => flood.level;
+export const onWater = () => flood.level > 0.12;
+
+// Pick one lane for each road segment. Neighbouring segments always differ.
+const random = randomSource(317);
+const laneOrder = [1];
+for (let i = 1; i < 400; i++) laneOrder.push((laneOrder[i - 1] + 1 + Math.floor(random() * 2)) % 3);
+export const laneOf = (segment) => LANES[laneOrder[((segment % 400) + 400) % 400]];
+
+// Rings stay in one lane, then curve over to the next one.
+export function ringX(i) {
+  const segment = Math.floor(i / 8);
+  const u = clamp(((i % 8) - 4) / 4, 0, 1);
+  const a = laneOf(segment),
+    b = laneOf(segment + 1);
+  return a + (b - a) * u * u * (3 - 2 * u);
+}
+export const ringS = (i) => i * RING_GAP;
+export const ringValue = (i) => (i % 8 === 2 ? 5 : 1);
+
+// Obstacles for each running stage, one entry per segment.
+// wall: jump. block: change lane. mover: a block that slides. drone: shoot, jump or dodge.
+const RUNS = {
+  run: ['', 'pad', 'block', 'wall', 'drone', 'blocks', 'drones', 'wall', 'mover', 'pad', 'drones', 'blocks', 'wall', 'drones'],
+  flood: ['pad', 'mover', 'drones', 'wall', 'blocks', 'mover', 'pad', 'drones', 'blocks', 'wall', 'mover', 'drones', 'wall', 'mover', 'blocks'],
+};
+export function layout(stage, start) {
+  const first = Math.ceil(start / SEGMENT);
+  const list = [];
+  (RUNS[stage] || []).forEach((kind, i) => {
+    const segment = first + i,
+      s = segment * SEGMENT + 30,
+      safe = laneOf(segment),
+      others = LANES.filter((x) => x !== safe);
+    const add = (type, x, ds = 0) =>
+      list.push({ type, x, home: x, s: s + ds, gone: 0, hit: false, id: list.length });
+    if (kind === 'wall') add('wall', 0);
+    if (kind === 'pad') add('pad', safe, -5);
+    if (kind === 'block') add('block', others[i % 2]);
+    if (kind === 'blocks') others.forEach((x) => add('block', x));
+    if (kind === 'mover') add('mover', others[0]);
+    if (kind === 'drone') add('drone', safe);
+    if (kind === 'drones') LANES.forEach((x, j) => add('drone', x, j * 9));
+  });
+  return list;
+}
+export const runLength = (stage) => (RUNS[stage]?.length || 0) * SEGMENT;
+
+// The last stage: golden gates on the way to the sunrise.
+export const GATE_GAP = 150;
+export const gateX = (i) => [0, -4, 3.6, -3, 4, 0][i];
+export const GATES = 6;
