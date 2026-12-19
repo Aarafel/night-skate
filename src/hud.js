@@ -87,7 +87,7 @@ function abilities(p) {
     ['V', golden ? 'SPEARS' : 'SPEAR', golden ? (p.loads ? p.loads + ' / ' + SPEAR.loads : 'reload ' + Math.ceil(p.reload)) : COST.spear + ' rings', golden ? p.loads > 0 : p.rings >= COST.spear],
     ['F', golden ? 'RUSH' : 'KICK', golden ? 'free' : 'after dodge', p.boss && (golden || p.window > p.time || isSlow(p))],
     ['X', 'CONTROL', COST.control + ' chaos', golden || p.chaos >= COST.control],
-    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : 'full bar', golden || p.free || (p.chaos >= 100 && !p.boss?.superUsed)],
+    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : p.free ? 'any time' : 'full bar', golden || p.free || (p.chaos >= 100 && !p.boss?.superUsed)],
   ];
   slots.forEach(([key, name, cost, ready], i) => {
     const x = 1262 + i * 152;
