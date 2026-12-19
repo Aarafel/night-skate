@@ -1,6 +1,6 @@
 // Game rules: speed levels, stages, damage and boss fights. No graphics here,
 // so rules.test.mjs can play the whole game without a browser.
-import { cadence } from './skating.js';
+import { cadence, sideSteps } from './skating.js';
 import { KICK, CONTACT, COMBO_BEATS, COMBO_TIME, COMBO_DAMAGE, RUSH_HITS, RUSH_TIME, RUSH_DAMAGE, BLAST_HIT, BLAST_TIME, BLAST_DAMAGE } from './fightMoves.js';
 import { BOSSES, startAttack, stepAttack, rivalSpot } from './attacks.js';
 import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT, tunnelOf, AROUND, sideways } from './course.js';
@@ -34,7 +34,7 @@ export function fresh() {
     // Clocks: `time` slows down during Chaos Control, `real` does not.
     time: 0, real: 0, stage: 0, stageAge: 0, stageStart: 0,
     // Body
-    x: 0, y: 0, s: 0, vx: 0, vy: 0, speed: 0, turn: 0, skate: 0,
+    x: 0, y: 0, s: 0, vx: 0, vy: 0, speed: 0, turn: 0, skate: 0, edge: 0, edgeSide: 0, carve: 0,
     // Resources
     hp: MAX_HP, rings: 0, healRings: 0, healed: never, chaos: 0, superLeft: 0,
     // Moments when something last happened, used by rules and animation
@@ -372,6 +372,13 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   p.turn += (steer - p.turn) * ease(13);
   p.vx += (steer * (12.5 + level(p)) - p.vx) * ease(15);
   if (combo) p.vx = 0;
+  // Side pushes: a new direction starts with a new push, and a short tap still finishes one.
+  if (steer && steer !== p.edgeSide) {
+    p.edgeSide = steer;
+    p.edge = 0;
+  } else if (!steer && p.edge > 0.8) p.edgeSide = 0;
+  if (p.edgeSide) p.edge += dt * sideSteps(p.speed);
+  p.carve += (p.edgeSide - p.carve) * ease(16);
   // A dash covers one lane: fast at first, then it slows down smoothly.
   const dash = p.push * ease(DASH.rate);
   p.push = Math.abs(p.push) < 0.02 || combo ? 0 : p.push - dash;

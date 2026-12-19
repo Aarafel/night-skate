@@ -13,6 +13,8 @@ import { createPlayer } from './player.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
+import { lastPush } from './skating.js';
+import { onWater } from './course.js';
 import { CREDITS_TIME } from './credits.js';
 import { createSpears } from './spears.js';
 import { screen, ctx, hud } from './hud.js';
@@ -172,6 +174,18 @@ function autoPlay() {
   if (p.rings > 40 && p.real - p.shot > 0.8 && !p.attack && (p.boss ? ready : drone)) command(p, 'KeyV', event);
 }
 
+// Sparks fly from the foot at every push, or water if the road is flooded.
+let seenPush = '';
+function pushSparks(p) {
+  const push = lastPush(p);
+  if (push.id === seenPush) return;
+  seenPush = push.id;
+  if (p.y > 0.05 || isSuper(p) || p.result || inCombo(p) || p.s < 1) return;
+  const spot = onWall(p, p.x + push.side * (push.hard ? 1 : 0.5), 0);
+  const count = (push.hard ? 12 : 5) + 5 * level(p);
+  effects.burst(spot.x, spot.y + 0.12, -p.s + 0.4, onWater() ? 0xbfeaff : 0xff5a2a, count, push.hard ? 4.5 : 2.6, 0.055, p.speed * 0.8, false);
+}
+
 function draw(dt) {
   const p = state,
     inMenu = mode === 'menu';
@@ -186,6 +200,7 @@ function draw(dt) {
   props(p, clock);
   spears(p, clock, target);
   drawMarker(p);
+  if (mode === 'play') pushSparks(p);
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, boss, mode, finish, info.head);
   lighting(view.camera, p, clock, info.heat, info.golden);

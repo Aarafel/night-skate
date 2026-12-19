@@ -116,7 +116,7 @@ export function createEffects(scene) {
 
   return {
     // speed: the burst keeps moving forward with the player so it stays in view.
-    burst(x, y, z, hex, count = 30, power = 7, size = 0.09, speed = 0) {
+    burst(x, y, z, hex, count = 30, power = 7, size = 0.09, speed = 0, glow = true) {
       for (let i = 0; i < count; i++) {
         const b = bits[next],
           a = Math.random() * Math.PI * 2,
@@ -131,6 +131,7 @@ export function createEffects(scene) {
         next = (next + 1) % COUNT;
       }
       sparks.instanceColor.needsUpdate = true;
+      if (!glow) return;
       flash.position.set(x, y + 0.5, z);
       flash.color.set(hex);
       flash.intensity = 25 * power;
