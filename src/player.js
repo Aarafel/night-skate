@@ -120,7 +120,7 @@ export async function createPlayer(scene) {
 
       // The older animation modules read this description of the player.
       const state = {
-        x: p.x, y: p.y, s: p.s, speed: p.speed, carve: p.carve, edge: p.edge, moving, angle: 0, yaw: Math.PI,
+        x: p.x, y: p.y, s: p.s, speed: p.speed, carve: p.carve, moving, angle: 0, yaw: Math.PI,
         grounded: p.y < 0.01 && !hit,
         boost: level(p) > 2,
         throwing: (p.real - p.shot) / 0.42,
