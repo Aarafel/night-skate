@@ -1,11 +1,11 @@
 // A simple robot player. The tests use it, and `?auto` shows it in the browser.
-import { ringX, gateX } from './course.js';
+import { gateX } from './course.js';
 import { stageId, homingTarget, HOMING } from './rules.js';
 import { laserX } from './attacks.js';
 
 // `skill` is the chance that it reacts to a danger.
 export function robot(p, skill = 1, memo = {}) {
-  let x = ringX(p.next + 2),
+  let x = (p.rings3d.find((r) => r.s > p.s + p.speed * 0.22) || p).x,
     jump = false;
   const a = p.attack;
   if (a) {

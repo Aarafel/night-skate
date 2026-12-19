@@ -5,8 +5,7 @@ import { randomSource } from './random.js';
 export const ROAD = 8.5; // Furthest the player can steer from the centre line.
 export const LANE = 5.6; // Width of one lane in metres.
 export const LANES = [-LANE, 0, LANE];
-export const RING_GAP = 10; // Metres between two rings.
-export const SEGMENT = 80; // One segment holds eight rings and one obstacle.
+export const SEGMENT = 80; // One segment holds one ring pattern and one obstacle.
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // How flooded the road is (0 dry, 1 deep). The stage mood changes it.
@@ -15,21 +14,10 @@ export const waterDepth = () => flood.level;
 export const onWater = () => flood.level > 0.12;
 
 // Pick one lane for each road segment. Neighbouring segments always differ.
-const random = randomSource(317);
+const random = randomSource(Math.floor(Math.random() * 1e9)); // A new road every time the page loads.
 const laneOrder = [1];
 for (let i = 1; i < 400; i++) laneOrder.push((laneOrder[i - 1] + 1 + Math.floor(random() * 2)) % 3);
 export const laneOf = (segment) => LANES[laneOrder[((segment % 400) + 400) % 400]];
-
-// Rings stay in one lane, then curve over to the next one.
-export function ringX(i) {
-  const segment = Math.floor(i / 8);
-  const u = clamp(((i % 8) - 4) / 4, 0, 1);
-  const a = laneOf(segment),
-    b = laneOf(segment + 1);
-  return a + (b - a) * u * u * (3 - 2 * u);
-}
-export const ringS = (i) => i * RING_GAP;
-export const ringValue = (i) => (i % 8 === 2 ? 5 : 1);
 
 // Obstacles for each running stage, one entry per segment.
 // wall: jump. block: change lane. mover: a block that slides. drone: shoot, jump or dodge.

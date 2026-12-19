@@ -1,0 +1,57 @@
+// Ring patterns. Every run gets new random patterns. Each road segment (80 m)
+// holds one pattern that fits its obstacle, so rings never lead into danger.
+import { LANE, LANES, SEGMENT, clamp, laneOf } from './course.js';
+
+export const PATTERN_BONUS = 5; // Extra rings for catching a whole pattern.
+const smooth = (u) => u * u * (3 - 2 * u);
+
+// Each pattern returns a list of [distance in the segment, x, height].
+// `x` is the safe lane of this segment and `next` the safe lane of the next one.
+const PATTERNS = {
+  line: (x, next) => {
+    const list = [];
+    for (let d = 8; d < 76; d += 8) list.push([d, x + (next - x) * smooth(clamp((d - 46) / 28, 0, 1)), 1]);
+    return list;
+  },
+  zigzag: (x, next) => [...Array(9)].map((_, i) => [8 + i * 7, (i < 6 ? x : next) + (i % 2 ? 1.5 : -1.5), 1]),
+  // Follows the curve of a jump over the wall at 30 m.
+  arc: (x) => [...Array(7)].map((_, i) => [18 + i * 4, x, 1 + 1.9 * (1 - ((i - 3) / 3) ** 2)]),
+  // Needs two quick dashes: three rings left, three rings right.
+  dash: (x, next) => [...Array(8)].map((_, i) => [10 + i * 4.5 + (i > 3 ? 14 : 0), i > 3 ? next : x, 1]),
+  spiral: (x) => [...Array(12)].map((_, i) => [10 + i * 4, x + 1.5 * Math.sin(i * 0.9), 1.9 + 1.1 * Math.cos(i * 0.9)]),
+  // Wide curves over the whole road.
+  wave: (x, next, side) => [...Array(11)].map((_, i) => [6 + i * 7, side * LANE * Math.sin(i * 0.62), 1]),
+  // High rings after the drones: reach them by bouncing off the last one.
+  sky: (x, next) => [[6, x, 1], [12, x, 1], [18, x, 1], ...[0, 1, 2, 3].map((i) => [54 + i * 5, LANES[2] + (next - LANES[2]) * (i / 3), 2.6 - 0.2 * i])],
+};
+// Which patterns fit which obstacle.
+const FITS = {
+  '': ['wave', 'zigzag', 'dash', 'spiral', 'line'],
+  wall: ['arc'],
+  drone: ['line', 'zigzag', 'spiral'],
+  drones: ['sky', 'line'],
+  block: ['line', 'spiral', 'zigzag'],
+  mover: ['line', 'zigzag'],
+  pad: ['line', 'dash'],
+};
+
+// Add patterns until the list reaches 180 m ahead of the player.
+export function extendRings(p) {
+  while (p.ringSegment * SEGMENT < p.s + 180) {
+    const segment = p.ringSegment++,
+      start = segment * SEGMENT;
+    const here = p.objects.filter((o) => o.s >= start && o.s < start + SEGMENT);
+    const kind = here.length > 1 && here[0].type === 'drone' ? 'drones' : here[0]?.type || '';
+    const choices = FITS[kind].filter((name) => name !== p.lastPattern || FITS[kind].length === 1);
+    const name = choices[Math.floor(Math.random() * choices.length)];
+    p.lastPattern = name;
+    const spots = PATTERNS[name](laneOf(segment), laneOf(segment + 1), Math.random() < 0.5 ? -1 : 1);
+    const group = { size: spots.length, caught: 0 };
+    spots.forEach(([d, x, y], i) => p.rings3d.push({ s: start + d, x, y, group, step: i, value: i === spots.length - 1 ? 5 : 1, taken: 0 }));
+  }
+}
+// Start new patterns when a stage with other obstacles begins.
+export function resetRings(p, from) {
+  p.rings3d = p.rings3d.filter((r) => r.s < from);
+  p.ringSegment = Math.ceil(from / SEGMENT);
+}

@@ -47,7 +47,7 @@ export function skate({
       ? 0.23
       : skating
         ? THREE.MathUtils.degToRad(motion.lean) +
-          0.29 * pace +
+          0.4 * pace +
           0.22 * land +
           0.09 * (1 - THREE.MathUtils.smoothstep(state.speed || 0, 0, 16))
         : 0.18 + 0.025 * breathe;
@@ -84,14 +84,14 @@ export function skate({
     const knee = air
       ? 0.93
       : skating
-        ? 0.48 + motion.compression * transfer + 0.78 * push - 0.89 * drive
+        ? 0.3 + 0.35 * pace + motion.compression * transfer + (1.1 - 0.2 * pace) * push - 0.89 * drive
         : motion.crouch + 0.03 * breathe;
     const thigh = air
       ? -0.48 + s * (0.38 + 0.12 * glideSway)
       : skating
-        ? -0.32 - 0.58 * transfer + (motion.kick + 0.32) * push - 0.09 * load + 0.52 * drive
+        ? -0.2 - 0.25 * pace - 0.58 * transfer + (motion.kick + 0.2 + 0.25 * pace) * push - 0.04 * load + 0.52 * drive
         : -0.55 * knee + s * 0.105;
-    const spread = air ? 0.15 : skating ? 0.39 * push - 0.16 * load + 0.91 * drive : 0.12;
+    const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive : 0.12;
     {
       l.thigh(thigh - flex * 0.54, 0.13 * turn, s * spread - 0.12 * turn);
       l.knee(knee + flex, 0, 0);
@@ -106,12 +106,16 @@ export function skate({
       l.arm(-lean + 0.28 + 0.1 * s * glideSway, 0, s * (1.21 + 0.08 * glideSway));
       l.elbow(-0.16, 0, 0);
     } else if (skating) {
+      // One arm swings out wide for balance while the other crosses in front.
+      // At high speed both arms sweep back, like a speed skater at full pace.
+      const front = -0.95 + 0.75 * pace;
+      const wide = 0.1 + 0.95 * pace;
       l.arm(
-        -0.99 * pace + -1.18 + (1.18 + motion.arm) * reach,
+        THREE.MathUtils.lerp(front, wide, reach),
         -0.36 * s * reach,
-        s * (0.32 + motion.spread * reach) - bank,
+        s * (0.3 + (motion.spread - 0.45 * pace) * reach) - bank,
       );
-      l.elbow(-0.98 + 0.77 * reach, 0, s * 0.15);
+      l.elbow(-1.05 + 0.85 * reach + 0.3 * pace * (1 - reach), 0, s * 0.15);
     } else {
       l.arm(air ? 0.17 : 0.05 + 0.14 * s, 0, s * (air ? 0.69 : 0.13));
       l.elbow(air ? -0.11 : -0.69, 0, -s * 0.08);

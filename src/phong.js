@@ -29,9 +29,13 @@ export function phongMaterial(color, ambient) {
     vertexShader: `
     varying vec3 world, normalWorld;
     void main(){
-      vec4 w = modelMatrix * vec4(position, 1.);           // model space -> world space
+      mat4 place = modelMatrix;
+      #ifdef USE_INSTANCING
+      place = modelMatrix * instanceMatrix;                // many rings drawn in one call
+      #endif
+      vec4 w = place * vec4(position, 1.);                 // model space -> world space
       world = w.xyz;
-      normalWorld = mat3(modelMatrix) * normal;            // rotate the normal the same way
+      normalWorld = mat3(place) * normal;                  // rotate the normal the same way
       gl_Position = projectionMatrix * viewMatrix * w;     // world -> camera -> screen
     }`,
     fragmentShader: `

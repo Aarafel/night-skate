@@ -3,7 +3,8 @@
 import { cadence } from './skating.js';
 import { KICK, CONTACT } from './combat.js';
 import { BOSSES, startAttack, stepAttack } from './attacks.js';
-import { ROAD, LANE, clamp, ringX, ringS, ringValue, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
+import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
+import { extendRings, resetRings, PATTERN_BONUS } from './rings.js';
 
 export const STAGES = [
   { id: 'run', name: 'MOONLIGHT BRIDGE' },
@@ -39,11 +40,11 @@ export function fresh() {
     // Homing attack. `lunge` is how far he has flown to a boss (0 to 1).
     homing: null, lunge: 0, chain: 0, bossReady: 0, hang: never,
     // Course
-    next: 0, objects: [], gate: 0,
+    objects: [], gate: 0, rings3d: [], ringSegment: 0, lastPattern: '',
     // Fight
     boss: null, attack: null, window: 0, outro: 0,
     // Score
-    pickups: 0, dodges: 0, attacks: 0, hits: 0, smashed: 0, score: 0, deaths: 0, comboHits: 0,
+    pickups: 0, patterns: 0, dodges: 0, attacks: 0, hits: 0, smashed: 0, score: 0, deaths: 0, comboHits: 0,
     notice: '', noticeUntil: 0, result: '', tapKey: '', tapTime: never,
   };
   enterStage(p, 0);
@@ -68,6 +69,7 @@ function enterStage(p, index) {
   p.stageAge = 0;
   p.stageStart = p.s;
   p.objects = layout(stageId(p), p.s + SEGMENT);
+  resetRings(p, Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT - (p.s ? 0 : SEGMENT));
   p.attack = p.homing = null;
   p.lunge = p.chain = p.bossReady = 0;
   p.window = 0;
@@ -300,7 +302,7 @@ export function tick(p, keys, dt, fx) {
   p.time += world;
   p.stageAge += world;
 
-  movePlayer(p, keys, dt, world, combo);
+  movePlayer(p, keys, dt, world, combo, fx);
   if (p.homing) moveHoming(p, world, fx);
   else p.lunge = Math.max(0, p.lunge - world / 0.35);
   collectRings(p, fx);
@@ -311,7 +313,7 @@ export function tick(p, keys, dt, fx) {
   else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p))) enterStage(p, p.stage + 1);
 }
 
-function movePlayer(p, keys, dt, world, combo) {
+function movePlayer(p, keys, dt, world, combo, fx) {
   const steer = Number(!!(keys.KeyD || keys.ArrowRight)) - Number(!!(keys.KeyA || keys.ArrowLeft));
   const ease = (rate) => 1 - Math.exp(-rate * dt);
   if (isSuper(p)) {
@@ -354,16 +356,32 @@ function movePlayer(p, keys, dt, world, combo) {
 }
 
 function collectRings(p, fx) {
-  while (ringS(p.next) <= p.s + 0.8) {
-    const i = p.next++;
-    // The faster you skate, the wider the pickup reach.
-    if (stageId(p) === 'escape' || Math.abs(p.x - ringX(i)) > 1.7 + 0.15 * level(p) || p.y > 2.3) continue;
+  if (stageId(p) === 'escape') return;
+  extendRings(p);
+  // The magnet: the higher the speed level, the wider the reach.
+  const reach = 1.7 + 0.35 * level(p);
+  for (const ring of p.rings3d) {
+    if (ring.s > p.s + 0.8) break;
+    if (ring.taken || ring.missed) continue;
+    if (Math.hypot(p.x - ring.x, 0.8 * (p.y + 0.9 - ring.y)) > reach) {
+      ring.missed = true;
+      continue;
+    }
+    ring.taken = p.real;
     p.pickups++;
-    addRings(p, ringValue(i), fx);
-    p.score += 100 * ringValue(i);
-    if (addChaos(p, ringValue(i) > 1 ? 4 : 1)) fx('charge');
-    else fx('ring', i % 8);
+    addRings(p, ring.value, fx);
+    p.score += 100 * ring.value;
+    if (addChaos(p, ring.value > 1 ? 4 : 1)) fx('charge');
+    else fx('ring', ring.step);
+    if (++ring.group.caught < ring.group.size) continue;
+    p.patterns++;
+    p.score += 1000;
+    addRings(p, PATTERN_BONUS, fx);
+    addChaos(p, 6);
+    if (p.real > p.noticeUntil) say(p, 'PERFECT LINE   +' + PATTERN_BONUS + ' RINGS');
+    fx('pattern');
   }
+  while (p.rings3d.length && p.rings3d[0].s < p.s - 14) p.rings3d.shift();
 }
 
 function touchObjects(p, world, fx) {

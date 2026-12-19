@@ -97,7 +97,7 @@ export function createChaosTrail(scene, streams) {
         float threads = thread(1., 5.) + .7 * thread(5., 7.);
         vec3 light = color * body * .85 + spark * threads * .55;
         float fade = pow(max(0., 1. - age), 1.15) * smoothstep(1.2, 3.8, depth);
-        gl_FragColor = vec4(light, power * fade * (.45 + .3 * heat));
+        gl_FragColor = vec4(light, power * fade * (.45 + .12 * heat));
       }`,
   });
   const mesh = new THREE.Mesh(geometry, material);

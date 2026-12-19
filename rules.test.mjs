@@ -65,6 +65,33 @@ test('standing still loses', () => {
   for (let i = 0; i < 60 * 200 && !p.result; i++) tick(p, {}, 1 / 60, quiet);
   assert.equal(p.result, 'down');
 });
+test('ring patterns are random, reachable and end on the road', () => {
+  const names = new Set();
+  for (let run = 0; run < 30; run++) {
+    const p = fresh();
+    p.chaos = 70;
+    tick(p, {}, 1 / 60, quiet);
+    names.add(p.rings3d.map((r) => r.x.toFixed(1) + '/' + r.y.toFixed(1)).join(' '));
+    for (const r of p.rings3d) assert.ok(Math.abs(r.x) <= 8.5 && r.y > 0.5 && r.y < 3.2);
+  }
+  assert.ok(names.size >= 3, names.size + ' different roads');
+});
+test('a dash moves one lane, two dashes move two, and the wall bounces', () => {
+  const p = fresh();
+  p.objects = [];
+  const dash = (key) => (command(p, key, quiet), command(p, key, quiet));
+  dash('KeyA');
+  steps(p, 60);
+  assert.ok(Math.abs(p.x + 5.6) < 0.1, 'one lane left, got ' + p.x);
+  dash('KeyD');
+  dash('KeyD');
+  steps(p, 60);
+  assert.ok(Math.abs(p.x - 5.6) < 0.1, 'two lanes right, got ' + p.x);
+  dash('KeyD');
+  steps(p, 60);
+  assert.ok(p.x < 8.5 && p.x > 6, 'bounced off the wall, got ' + p.x);
+  assert.equal(p.hits, 0);
+});
 test('neighbouring ring segments use different lanes', () => {
   for (let i = 0; i < 300; i++) {
     assert.notEqual(laneOf(i), laneOf(i + 1));
@@ -72,7 +99,9 @@ test('neighbouring ring segments use different lanes', () => {
   }
 });
 
-const steps = (p, n) => { for (let i = 0; i < n; i++) tick(p, {}, 1 / 120, quiet); };
+function steps(p, n) {
+  for (let i = 0; i < n; i++) tick(p, {}, 1 / 120, quiet);
+}
 test('double Space smashes a drone, and does nothing without a target', () => {
   const p = fresh();
   p.objects = [];

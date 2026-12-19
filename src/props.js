@@ -1,6 +1,6 @@
 // Everything on the road: rings, boost pads, blocks, walls, drones and gates.
 import * as T from 'three';
-import { ringX, ringS, ringValue, gateX, GATES } from './course.js';
+import { gateX, GATES } from './course.js';
 import { gateS, stageId } from './rules.js';
 import { phongMaterial } from './phong.js';
 const smooth = T.MathUtils.smoothstep;
@@ -102,7 +102,15 @@ export function createProps(scene) {
   const gold = phongMaterial(0xffb020, 0.45),
     bright = phongMaterial(0xffb828, 1); // Rings worth five glow more.
   const hoop = new T.TorusGeometry(0.5, 0.085, 10, 36);
-  const rings = Array.from({ length: 14 }, () => add(scene, hoop, gold));
+  const makeRings = (material, count) => {
+    const mesh = new T.InstancedMesh(hoop, material, count);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+  };
+  const small = makeRings(gold, 60),
+    large = makeRings(bright, 12),
+    ring = new T.Object3D();
 
   const gates = Array.from({ length: GATES }, () => {
     const g = new T.Group();
@@ -117,6 +125,7 @@ export function createProps(scene) {
   add(arch, box(20, 2.6, 0.6), sign, 0, 8.4, 0);
   scene.add(arch);
 
+  const body = new T.Vector3();
   return (p, t) => {
     const used = {};
     for (const list of Object.values(pools)) for (const g of list) g.visible = false;
@@ -136,17 +145,22 @@ export function createProps(scene) {
       if (o.type === 'pad') g.children[8].material.opacity = 0.2 + 0.12 * Math.sin(t * 12);
     }
     const escape = stageId(p) === 'escape';
-    rings.forEach((m, k) => {
-      const i = p.next + k,
-        d = ringS(i) - p.s;
-      m.visible = !escape && d > 0 && d < FAR - 10;
-      if (!m.visible) return;
-      const big = ringValue(i) > 1;
-      m.position.set(ringX(i), (big ? 1.15 : 1) + 0.07 * Math.sin(i + t * 4), -ringS(i));
-      m.rotation.y = t * 3 + i * 0.4;
-      m.material = big ? bright : gold;
-      m.scale.setScalar((big ? 1.5 : 1) * (1 - smooth(d, 110, FAR - 10)));
-    });
+    small.count = large.count = 0;
+    for (const r of escape ? [] : p.rings3d) {
+      const d = r.s - p.s,
+        since = r.taken ? p.real - r.taken : 0;
+      if (d > FAR - 10 || (!r.taken && d < -3) || since > 0.16) continue;
+      const mesh = r.value > 1 ? large : small;
+      if (mesh.count >= mesh.instanceMatrix.count) continue;
+      ring.position.set(r.x, r.y + 0.07 * Math.sin(r.step + t * 4), -r.s);
+      // A collected ring flies into Shadow and shrinks.
+      if (r.taken) ring.position.lerp(body.set(p.x, p.y + 0.9, -p.s), Math.min(1, since / 0.12));
+      ring.rotation.y = t * 3 + r.step * 0.45;
+      ring.scale.setScalar((r.value > 1 ? 1.5 : 1) * (1 - smooth(d, 110, FAR - 10)) * (r.taken ? 1 - 0.8 * (since / 0.16) : 1));
+      ring.updateMatrix();
+      mesh.setMatrixAt(mesh.count++, ring.matrix);
+    }
+    small.instanceMatrix.needsUpdate = large.instanceMatrix.needsUpdate = true;
     gates.forEach((g, i) => {
       const d = gateS(p, i) - p.s;
       g.visible = escape && i >= p.gate && d < 320;

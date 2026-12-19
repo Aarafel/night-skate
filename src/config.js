@@ -8,13 +8,12 @@ export const CONFIG = {
   shadow: { shoe: 0.86, ankle: 0.62, flame: 0.21, outline: 0.12, rim: 0.69, gloss: 0.21, jetLife: 0.065 },
   // The skating cycle. Angles are in degrees, period is seconds for a left and a right stride.
   motion: {
-    lean: 25,
+    lean: 17,
     twist: 15,
     period: 1.55,
-    sway: 0.62,
+    sway: 0.74,
     bank: 0.19,
-    arm: 0.66,
-    spread: 0.79,
+    spread: 1.02,
     kick: 0.68,
     crouch: 0.42,
     compression: 1.28,

@@ -82,6 +82,9 @@ function event(id, beat) {
   } else if (id === 'bounce') {
     effects.burst(x + Math.sign(x) * 0.8, 0.8, z, 0x8fe8ff, 24, 7, 0.07, speed);
     view.shake(0.25);
+  } else if (id === 'pattern') {
+    effects.ring(x, 0.2, z, 0xffd050, 6);
+    effects.burst(x, 1.2, z, 0xffd050, 26, 6, 0.07, speed);
   } else if (id === 'heal') {
     effects.ring(x, 0.2, z, 0x59f08a, 5);
     effects.burst(x, 1, z, 0x59f08a, 30, 5, 0.08, speed);
