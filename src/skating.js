@@ -5,13 +5,15 @@ const motion = CONFIG.motion;
 
 // How Shadow skates. Pairs are [at low speed, at full speed]. Angles are in radians.
 const style = {
-  rate: 0.98, gain: 0.14, // how quickly he steps, and how much speed adds to it
-  hold: 3, // how long he glides on one skate before he changes legs
+  rate: 0.92, gain: -0.2, // how quickly he steps. Below 0: longer, calmer glides at full speed
+  hold: 4.5, // how long he glides on one skate before he changes legs
   lean: [0.44, 0.68], // how far he leans forward
-  tilt: 0.22, // how far he leans sideways over the foot he stands on
+  tilt: 0.2, // how far he leans into each curve of his path
+  steer: 0.17, // how far he turns towards where the path goes
   dip: 0.5, // how deep he ducks when he changes legs
+  gather: 0.3, // how far he sinks just before the next push
   twist: 0.2, shoulders: 1.5, // how far the hips and the shoulders turn with each step
-  sway: 0.55, // how far the body moves from side to side
+  sway: 0.85, // how wide his S-shaped path is
   knee: [0.42, 0.5], thigh: [-0.3, -0.36], // the leg he stands on
   fold: [1.3, 1.3], behind: [0.8, 0.86], // the free leg folds up behind him
   sweep: 1, until: [0.5, 0.9], // first the free leg stretches out, and when that ends
@@ -61,7 +63,11 @@ export function skate({
   const transfer = 1 - stride * stride;
   const since = (((phase / Math.PI) % 1) + 1) % 1; // 0 right after changing legs, 1 before the next change
   const sweep = skating ? style.sweep * (1 - THREE.MathUtils.smoothstep(since, ...style.until)) : 0;
-  const roll = skating ? Math.tanh(1.6 * Math.sin(phase - 0.09)) / 0.922 : 0;
+  // His path is a sine wave, so he draws an S on the road. The cosine is its slope:
+  // where he is heading. He turns and leans that way.
+  const path = skating ? Math.sin(phase - 0.35) : 0;
+  const heading = skating ? Math.cos(phase - 0.35) : 0;
+  const gather = skating ? style.gather * THREE.MathUtils.smoothstep(since, 0.68, 0.97) * (1 - transfer) : 0;
   const glideSway = glide ? Math.sin(t * 5.2) : 0;
   const breathe = Math.sin(t * 2.7);
   const lean = glide
@@ -76,19 +82,19 @@ export function skate({
   const twist = THREE.MathUtils.degToRad(motion.twist);
   const brake = Math.sin((Math.PI * (state.brake || 0)) / 0.26);
   const calm = 1 - 0.75 * Math.min(1, Math.abs(turn)); // less swinging while he steers, so he stays balanced
-  const bank = skating ? (motion.bank + 0.1) * turn - style.tilt * calm * roll : 0;
-  const sway = skating ? style.sway * roll : 0;
+  const bank = skating ? (motion.bank + 0.1) * turn - style.tilt * calm * heading : 0;
+  const sway = skating ? style.sway * path : 0;
   pivot.position.x += (sway - pivot.position.x) * blend;
   pivot.position.y = 0;
   if (!kick)
-    pivot.rotation.y += ((skating ? 0.24 * style.twist * Math.cos(phase) * transfer : 0) - pivot.rotation.y) * blend;
+    pivot.rotation.y += (style.steer * calm * heading - pivot.rotation.y) * blend;
   pivot.rotation.z += (bank * 0.35 - pivot.rotation.z) * blend;
   if (!kick) pivot.rotation.y += 0.85 * brake * blend;
   spine(
     lean +
       0.34 * Math.sin(Math.PI * Math.min(1, progress / 0.26)) -
       0.35 * strike +
-      (skating ? style.dip * transfer : 0),
+      (skating ? style.dip * transfer + 0.4 * gather : 0),
     -twist * style.shoulders * calm * arms + (skating ? 0.32 * style.twist * Math.cos(phase) * transfer : 0),
     bank * 0.65 + 0.04 * glideSway,
   );
@@ -108,12 +114,12 @@ export function skate({
     const knee = air
       ? 0.93
       : skating
-        ? at(style.knee) + motion.compression * transfer + at(style.fold) * push - 0.89 * drive - style.stretch * out
+        ? at(style.knee) + gather * (1 - push) + motion.compression * transfer + at(style.fold) * push - 0.89 * drive - style.stretch * out
         : motion.crouch + 0.03 * breathe;
     const thigh = air
       ? -0.48 + s * (0.38 + 0.12 * glideSway)
       : skating
-        ? at(style.thigh) - 0.58 * transfer + at(style.behind) * push - 0.04 * load + 0.52 * drive + style.push * out
+        ? at(style.thigh) - 0.6 * gather * (1 - push) - 0.58 * transfer + at(style.behind) * push - 0.04 * load + 0.52 * drive + style.push * out
         : -0.55 * knee + s * 0.105;
     const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive + style.side * out : 0.12;
     {
