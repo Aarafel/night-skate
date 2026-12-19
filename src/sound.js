@@ -1,8 +1,9 @@
 // Music and sound effects. Most effects are made with the Web Audio API.
 import { inCombo } from './rules.js';
-// One track for running, one for each boss. Only one plays at a time.
+// Only one plays at a time. The Eclipse song comes back for the last stage and the credits.
 const track = (file) => Object.assign(new Audio(file), { loop: true, volume: 0 });
 const tracks = { run: track('./music.m4a'), eclipse: track('./phase1.m4a'), doom: track('./phase2.m4a') };
+tracks.escape = tracks.eclipse;
 let music = tracks.run;
 export function playTrack(stage) {
   const next = tracks[stage] || tracks.run;

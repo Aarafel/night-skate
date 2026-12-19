@@ -63,7 +63,7 @@
   <tr><td>2. Eclipse (boss)</td><td>Races a rival who skates like Shadow, dodges seven kinds of attack, strikes back</td><td>Purple, lunar eclipse</td></tr>
   <tr><td>3. Flood District</td><td>Moving crates in deep water, then a round tunnel with laser gates and crates on the ceiling</td><td>Green, heavy rain, flooded road, light rings</td></tr>
   <tr><td>4. Black Doom (boss)</td><td>Jumps a laser, avoids meteors and a giant hand</td><td>Red sky, embers</td></tr>
-  <tr><td>5. Sunrise</td><td>Races through golden gates as Super Shadow</td><td>Gold, strong light beams</td></tr>
+  <tr><td>5. Sunrise</td><td>Races through golden gates as Super Shadow, then flies on while the credits roll</td><td>Gold, strong light beams</td></tr>
 </table>
 <p><b>The main idea is risk and speed.</b> Rings fill a chaos bar. A fuller bar makes Shadow faster (28, then 37, then 47 metres per second), makes his trail grow, widens his ring magnet, and unlocks stronger moves. Every hit takes some of it away. At a full bar the player can become Super Shadow at 62 metres per second. During a boss fight this works only once, and the bar starts nearly empty, so it has to be earned with clean dodges and kicks.</p>
 <p><b>Rings come in random patterns</b>: lines, zigzags, spirals, waves, arcs over barriers and paths up the tunnel wall. Every run gets new ones. Each pattern fits the obstacle next to it, so rings never lead into danger. Catching a whole pattern gives a bonus.</p>
@@ -128,7 +128,7 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 
 <h3>4.5 Animation</h3>
 <ul>
-  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed.</li>
+  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed. Four styles are stored as lists of numbers (how long he glides, how deep he ducks, how far he leans). The normal one blends two of them: upright at low speed, low and stretched forward at high speed.</li>
   <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed. At contact the code measures the position of the foot and moves Shadow so that it touches the boss.</li>
   <li><b>Eclipse</b> uses the same skating function as Shadow, so both glide in the same style.</li>
   <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>

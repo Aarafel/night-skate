@@ -14,6 +14,7 @@ import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
 import { chooseStyle } from './skating.js';
+import { CREDITS_TIME } from './credits.js';
 import { createSpears } from './spears.js';
 import { screen, ctx, hud } from './hud.js';
 import { start, pause, mute, sound, ambience, playTrack } from './sound.js';
@@ -153,6 +154,7 @@ function simulate(dt) {
   if (state.stage !== before) playTrack(stageId(state));
   if (state.result) {
     mode = state.result === 'win' ? 'finish' : 'result';
+    state.total = state.real; // The clock stops here.
     finish = 0;
     keys = {};
   }
@@ -179,7 +181,7 @@ function draw(dt) {
   const boss = bosses.update(p, clock, hit);
   target.copy(boss.chest);
   contact.copy(hit ? boss.before : boss.chest);
-  const moving = !inMenu && !(mode !== 'play' && state.result === 'win' && finish > 2.6);
+  const moving = !inMenu;
   const info = player.update(p, clock, dt, boss, moving, hit);
   if (inMenu) info.actor.root.rotation.y = -0.31 + 0.12 * Math.sin(clock * 0.8);
   props(p, clock);
@@ -196,7 +198,7 @@ function draw(dt) {
   const dark = gather > 0 && gather < 1 ? Math.min(1, gather * 3) : 0;
   present(scene, view.camera, clock, inMenu ? 0 : hit?.dash > 0.02 && hit.since < 0.25 ? 1 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4, dark);
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);
-  hud(p, mode, { muted, fps: showFps ? fps : 0 });
+  hud(p, mode, { muted, finish, fps: showFps ? fps : 0 });
 }
 function drawMarker(p) {
   const aim = mode === 'play' ? homingTarget(p) : null;
@@ -220,7 +222,10 @@ function begin() {
   view.reset();
 }
 function play() {
-  if (mode === 'play' || mode === 'finish') return;
+  if (mode === 'finish' && finish > 1) mode = 'result'; // Enter skips the credits.
+  else if (mode !== 'play' && mode !== 'finish') go();
+}
+function go() {
   const resume = mode === 'paused';
   start(mode === 'menu');
   if (mode === 'menu' || state.result === 'win') begin();
@@ -282,16 +287,26 @@ screen.onlostpointercapture = () => {
   view.orbit.held = false;
 };
 
-// After the finish line Shadow glides to a stop in the sunrise.
-function glide(dt) {
+// After the finish line he keeps flying into the sunrise while the credits roll.
+function flyOn(dt) {
+  const p = state,
+    ease = (rate) => 1 - Math.exp(-rate * dt);
   finish += dt;
-  state.speed = 62 * Math.exp(-finish * 1.1);
-  state.s += state.speed * dt;
-  state.skate += dt * Math.min(1, state.speed / 30);
-  state.x *= Math.exp(-dt);
-  state.turn *= Math.exp(-5 * dt);
-  state.y = Math.max(0, state.y - 6 * dt);
-  if (finish > 5) mode = 'result';
+  p.real += dt;
+  p.speed += (50 - p.speed) * ease(1);
+  p.s += p.speed * dt;
+  p.skate += dt;
+  p.y = Math.max(0, p.y - 6 * dt);
+  // Wide, slow curves from side to side.
+  const away = 2.4 * Math.sin(finish * 0.6) - p.x;
+  p.turn += (Math.max(-0.7, Math.min(0.7, away * 0.6)) - p.turn) * ease(3);
+  p.x += away * ease(1.1);
+  // A barrel roll every eight seconds.
+  if (finish > 5 && p.real - p.dash > 8) {
+    p.dash = p.real;
+    p.dashSide = -p.dashSide || 1;
+  }
+  if (mode === 'finish' && finish > CREDITS_TIME) mode = 'result';
 }
 
 let last = performance.now(),
@@ -328,7 +343,7 @@ function frame(now) {
     const slow = mode === 'play' && (isSlow(state) || inCombo(state));
     clock += dt * (slow ? 0.4 : 1);
     if (mode === 'play') simulate(dt);
-    if (mode === 'finish') glide(dt);
+    else if (state.result === 'win') flyOn(dt);
     ambience(mode === 'play' || mode === 'finish' ? state : null);
   }
   draw(mode === 'paused' ? 0 : dt);

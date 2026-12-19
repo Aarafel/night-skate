@@ -12,7 +12,7 @@ export function createCamera() {
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
     point = new T.Vector3();
-  let lastX = 0, x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, close = 0, viewpoint = 0, skipCloseUp = null;
+  let lastX = 0, x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, close = 0, beside = 0, viewpoint = 0, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -142,10 +142,13 @@ export function createCamera() {
       }
       if (finish > 0) {
         // Circle from behind to the side with the sunrise in the background.
-        const angle = 0.95 * smooth(finish, 0, 4.5) - 0.2,
+        const angle = 0.95 * smooth(finish, 0, 4.5) - 0.2 - 0.45 * Math.sin(Math.max(0, finish - 4.5) * 0.25),
+          far = 4.4 + 1.2 * smooth(finish, 3, 7),
           k = smooth(finish, 0, 0.8);
-        blendEye(k, p.x + 4.4 * Math.sin(angle), lerp(2.4, 0.8, smooth(finish, 0, 3)), z + 4.4 * Math.cos(angle));
-        blendLook(k, p.x, 1.35, z);
+        blendEye(k, p.x + far * Math.sin(angle), lerp(2.4, 0.8, smooth(finish, 0, 3)), z + far * Math.cos(angle));
+        // Leave room for the words: credits on the right, the result on the left.
+        beside += ((finish < 2.5 ? 0 : mode === 'result' ? -1.5 : 1.35) - beside) * ease(1.5);
+        blendLook(k, p.x + beside * Math.cos(angle), 2.05, z - beside * Math.sin(angle));
       }
       // In the tunnel the camera climbs the wall together with Shadow.
       const behind = onWall(p, eye.x, eye.y, p.s - 2),

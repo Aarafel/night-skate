@@ -4,6 +4,7 @@ import { STAGES, MAX_HP, COST, SPEAR, SUPER_TIME, rank, isSuper, isSlow, inCombo
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { laserX } from './attacks.js';
 import { GATES, gateX } from './course.js';
+import { drawCredits } from './credits.js';
 export const screen = document.querySelector('#screen'),
   ctx = screen.getContext('2d', { alpha: false });
 const gold = '#ffcd43', cyan = '#63edff', white = '#f9fbff', navy = '#081226cc', red = '#ff644f', grey = '#8b96ae';
@@ -181,7 +182,7 @@ function menu(p, mode) {
   } else if (win) {
     text('RANK', 112, 625, 44);
     text(rank(p), 260, 645, 130, gold, 'left', IMPACT);
-    text(`TIME  ${clock(p.real)}      SCORE  ${p.score}`, 112, 715, 34);
+    text(`TIME  ${clock(p.total)}      SCORE  ${p.score}`, 112, 715, 34);
     text(`Dodges ${p.dodges}/${p.attacks}     Rings ${p.pickups}     Smashed ${p.smashed}     Retries ${p.deaths}`, 112, 770, 28, cyan);
   } else text(p.boss ? 'The boss gets weaker every time you try again.' : 'Try this stage again.', 112, 600, 32);
   panel(112, 876, 470, 92, gold, 22);
@@ -205,7 +206,13 @@ function inCorner(x, y, left, right, rightX) {
   }
 }
 export function hud(p, mode, options) {
-  if (mode === 'finish') return text('FREEDOM', 960, 190, 120, gold, 'center', IMPACT);
+  if (mode === 'finish') {
+    drawCredits(ctx, (str, x, y, size) => text(str, x, y, size, size > 60 ? gold : size === 26 ? cyan : white, 'center', size > 45 ? IMPACT : 'Arial'), options.finish);
+    ctx.globalAlpha = Math.max(0, Math.min(1, 4 - options.finish));
+    text('FREEDOM', 960, 190, 120, gold, 'center', IMPACT);
+    ctx.globalAlpha = 1;
+    return text('ENTER   SKIP', 60, 1040, 22, grey);
+  }
   if (mode !== 'play') return menu(p, mode);
   screenEffects(p);
   // Panels are drawn at 64% size around their corner. They fade out during kicks.

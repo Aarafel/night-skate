@@ -21,7 +21,7 @@ Opening `index.html` directly does not work, because browsers block 3D models lo
 | 2. Eclipse | A rival who skates like Shadow. Dodge his bump, burning trail and spin, then hit back. Below half health he also teleports. |
 | 3. Flood District | The road under water, then a round tunnel where you can skate up the walls and over the ceiling. Go through the gaps in the laser gates. |
 | 4. Black Doom | A giant with an eye laser, meteors and a hand slam. |
-| 5. Sunrise | Super Shadow races through the golden gates. |
+| 5. Sunrise | Super Shadow races through the golden gates. After the last one he keeps flying while the credits roll. |
 
 You have five health points. Every 100 rings you collect gives one back, and beating a boss gives two. A green capsule high on the tunnel wall also gives two. Catch a whole ring pattern for five extra rings. If you lose, you retry the same stage and the boss is 20% weaker.
 
@@ -38,6 +38,7 @@ You have five health points. Every 100 rings you collect gives one back, and bea
 | E | Super Shadow when the bar is full, once per boss fight, 26 seconds. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
 | C | Camera: normal, high or close |
+| 1, 2, 3, 4 | Skating style: classic, Shadow, speed skater or mixed (normal setting) |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
 | M, Esc, R, F3 | Music on or off (sounds stay), pause, restart, frame rate |
 
@@ -62,7 +63,7 @@ Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?st
 | `src/spears.js`, `fist.js` | Lightning spears, energy around the charged fist |
 | `src/wake.js`, `splash.js`, `effects.js`, `aura.js` | Water spray, sparks and the golden glow |
 | `src/props.js` | Rings, crates, walls, drones, boost pads and gates |
-| `src/hud.js`, `sound.js` | 2D display, music and sounds |
+| `src/hud.js`, `credits.js`, `sound.js` | 2D display, rolling credits, music and sounds |
 | `src/robot.js` | Robot player for tests and demos |
 
 ## Tests

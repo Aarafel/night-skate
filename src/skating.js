@@ -14,7 +14,7 @@ const STYLES = [
 ];
 // Style 4 starts like style 2 and drops into style 3 as he gets faster.
 const MIXED = { name: 'MIXED', mix: true };
-let chosen = 0;
+let chosen = 3;
 export function chooseStyle(i) {
   chosen = i;
   return (STYLES[i] || MIXED).name;
