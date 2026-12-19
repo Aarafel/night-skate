@@ -115,7 +115,10 @@ export async function createPlayer(scene) {
         actor.root.position.x += 1.15 * Math.sin(p.dashSide * Math.PI * 2 * smooth(rolling, 0, 1)) * 1;
         actor.root.position.y += 1.15 * (1 - Math.cos(angle));
       }
-      if (pitch) actor.root.quaternion.multiply(tilt.setFromAxisAngle(sideways, pitch)); // Dive: the last kick comes from above.
+      // After a crash he tumbles forward and catches himself.
+      const trip = p.real - p.hurt;
+      if (trip < 0.8 && !golden && !hit && moving) pitch = 0.75 * Math.sin(Math.PI * Math.min(1, trip / 0.45)) * (1 - trip / 0.8);
+      if (pitch) actor.root.quaternion.multiply(tilt.setFromAxisAngle(sideways, pitch)); // also the dive of the last kick
 
       // The older animation modules read this description of the player.
       const state = {

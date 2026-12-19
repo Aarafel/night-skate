@@ -1,5 +1,5 @@
 // A simple robot player. The tests use it, and `?auto` shows it in the browser.
-import { gateX } from './course.js';
+import { gateX, sideways } from './course.js';
 import { stageId, homingTarget, HOMING } from './rules.js';
 import { laserX } from './attacks.js';
 
@@ -31,11 +31,11 @@ export function robot(p, skill = 1, memo = {}) {
     if (o.type === 'wall') jump = d < p.speed * 0.22;
     else if (o.type === 'laser') x = o.x;
     else if (o.type === 'capsule') continue;
-    else if (o.type === 'drone') jump ||= Math.abs(o.x - p.x) < 1.5 && d < p.speed * 0.25;
-    else if (Math.abs(o.x - p.x) < 2.5) x = o.x > 0 ? o.x - 4.4 : o.x + 4.4;
+    else if (o.type === 'drone') jump ||= Math.abs(sideways(o.x, p.x)) < 1.5 && d < p.speed * 0.25;
+    else if (Math.abs(sideways(o.x, p.x)) < 2.5) x = o.x > 0 ? o.x - 4.4 : o.x + 4.4;
   }
   if (stageId(p) === 'escape') x = gateX(p.gate);
-  const d = x - p.x - 0.05 * p.vx;
+  const d = (p.tunnel ? sideways(x, p.x) : x - p.x) - 0.05 * p.vx;
   // In the air Space is the homing attack. On the ground, jump at a boss that is resting.
   if (p.y > 0) jump = p.vy < 5 && !!homingTarget(p);
   else if (p.boss && !a && p.boss.rest > 0.9 && p.stageAge > 3 && p.time >= p.bossReady && p.chain < HOMING.bossHits) jump = true;

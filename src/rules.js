@@ -3,7 +3,7 @@
 import { cadence } from './skating.js';
 import { KICK, CONTACT, COMBO_BEATS, COMBO_TIME, COMBO_DAMAGE, RUSH_HITS, RUSH_TIME, RUSH_DAMAGE, BLAST_HIT, BLAST_TIME, BLAST_DAMAGE } from './fightMoves.js';
 import { BOSSES, startAttack, stepAttack, rivalSpot } from './attacks.js';
-import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT, tunnelOf, WALL_LIMIT } from './course.js';
+import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT, tunnelOf, AROUND, sideways } from './course.js';
 import { extendRings, resetRings, PATTERN_BONUS } from './rings.js';
 
 export const STAGES = [
@@ -147,6 +147,7 @@ function hurt(p, fx) {
   if (p.real - p.hurt < 1.4 || p.outro || p.homing || inRush(p) || inBlast(p)) return;
   p.hurt = p.real;
   p.hits++;
+  if (!isSuper(p)) p.speed *= 0.62; // He stumbles and has to get up to speed again.
   p.rings = Math.max(0, p.rings - 10);
   fx('hurt');
   // Super Shadow cannot lose health, but every hit burns two seconds of power.
@@ -215,7 +216,7 @@ function moveHoming(p, world, fx) {
   p.y = h.y + (1.6 - h.y) * u;
   if (onBoss) p.lunge = Math.max(p.lunge, u);
   else {
-    p.x = h.x + (h.target.x - h.x) * u;
+    p.x = h.x + sideways(h.target.x, h.x) * u;
     p.s = h.s + (h.target.s - h.s) * u;
   }
   if (u < 1) return;
@@ -374,12 +375,14 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   // A dash covers one lane: fast at first, then it slows down smoothly.
   const dash = p.push * ease(DASH.rate);
   p.push = Math.abs(p.push) < 0.02 || combo ? 0 : p.push - dash;
-  const wanted = p.x + p.vx * dt + dash;
-  // Inside the tunnel he can skate up the walls.
+  // Inside the tunnel he can skate up the walls, and steering is faster there.
+  const wanted = p.x + p.vx * dt * (p.tunnel && p.s > p.tunnel.start + 32 && p.s < p.tunnel.end - 32 ? 1.35 : 1) + dash;
   const inside = p.tunnel ? clamp(Math.min(p.s - p.tunnel.start - 8, p.tunnel.end - 8 - p.s) / 24, 0, 1) : 0;
-  const limit = ROAD + (WALL_LIMIT - ROAD) * inside;
-  p.x = clamp(wanted, -limit, limit);
-  if (wanted !== p.x && Math.abs(p.push) > 0.4) {
+  const limit = ROAD + (AROUND / 2 - ROAD) * inside;
+  // All the way round: past the middle of the ceiling he comes down on the other side.
+  if (inside === 1) p.x = sideways(wanted, 0);
+  else p.x = clamp(wanted, -limit, limit);
+  if (inside < 1 && wanted !== p.x && Math.abs(p.push) > 0.4) {
     // Dashing into the wall: bounce back a little and lose 3% speed.
     p.push = -Math.sign(wanted) * 1.5;
     p.vx = 0;
@@ -410,7 +413,7 @@ function collectRings(p, fx) {
   for (const ring of p.rings3d) {
     if (ring.s > p.s + 0.8) break;
     if (ring.taken || ring.missed) continue;
-    if (Math.hypot(p.x - ring.x, 0.8 * (p.y + 0.9 - ring.y)) > reach) {
+    if (Math.hypot(sideways(p.x, ring.x), 0.8 * (p.y + 0.9 - ring.y)) > reach) {
       ring.missed = true;
       continue;
     }
@@ -438,7 +441,7 @@ function touchObjects(p, world, fx) {
     if (o.type === 'mover') o.x = LANE * Math.sin(p.time * 1.7 + o.id);
     if (o.type === 'laser') o.x = o.home + 1.4 * Math.sin(p.time * 1.6 + o.id); // The gap moves.
     if (o.hit || d > 1 || d < -2) continue;
-    const near = Math.abs(o.x - p.x);
+    const near = Math.abs(sideways(o.x, p.x));
     if (o.type === 'pad') {
       if (near > 2 || p.y > 1) continue;
       o.hit = true;
@@ -467,9 +470,11 @@ function touchObjects(p, world, fx) {
     // A spinning jump or the Super form destroys drones. Super also breaks blocks.
     if (isSuper(p) || (o.type === 'drone' && p.y > 0.35)) {
       smash(p, o, fx);
+      if (o.type !== 'drone') fx('crash');
       if (o.type === 'drone' && p.y > 0.35) p.vy = 8;
     } else if (!isGuarded(p)) {
       o.gone = p.real;
+      fx('crash');
       hurt(p, fx);
     }
   }

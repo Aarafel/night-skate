@@ -28,7 +28,10 @@ const RUNS = {
 };
 // The second half of the flood stage is a round tunnel (see tunnel.js).
 const TUNNEL_FROM = 7;
-export const WALL_LIMIT = 13.5; // How far up the wall Shadow can go, measured along the wall.
+export const RADIUS = 7; // of the tunnel
+export const AROUND = 2 * Math.PI * RADIUS; // Once around the wall: 44 metres.
+// Sideways distance from b to a. In the tunnel the short way can lead over the ceiling.
+export const sideways = (a, b) => a - b - AROUND * Math.round((a - b) / AROUND);
 export function tunnelOf(stage, start) {
   return stage === 'flood' ? { start: start + TUNNEL_FROM * SEGMENT - 14, end: start + runLength(stage) } : null;
 }
@@ -46,6 +49,9 @@ export function layout(stage, start) {
     if (kind === 'pad') add('pad', safe, -5);
     if (kind === 'block') add('block', others[i % 2]);
     if (kind === 'blocks') others.forEach((x) => add('block', x));
+    // Inside the tunnel there are also crates high on the walls and on the ceiling.
+    if (stage === 'flood' && i > TUNNEL_FROM && kind === 'blocks') [-14, 14, 22].forEach((x) => add('block', x));
+    if (stage === 'flood' && i > TUNNEL_FROM && kind === 'drones') [-15, 15, 22].forEach((x, j) => add('drone', x, j * 9));
     if (kind === 'laser') add('laser', safe);
     if (kind === 'capsule') add('capsule', i % 2 ? 12.6 : -12.6, 20);
     if (kind === 'mover') add('mover', others[0]);

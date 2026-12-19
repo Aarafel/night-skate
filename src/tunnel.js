@@ -3,8 +3,8 @@
 // bends that flat floor into a circle, and everything is drawn at the bent place.
 import * as THREE from 'three';
 import { mood } from './mood.js';
+import { RADIUS } from './course.js';
 
-export const RADIUS = 7;
 export const MORPH = 30; // Metres in which the flat road turns into a circle.
 const HALF_WIDTH = 8.5, // Width and height of the entrance.
   HEIGHT = 14;
@@ -87,7 +87,9 @@ export function createTunnel(scene) {
         color += neon * line(lane, .035) * step(.45, fract(at.y / 6.)) * .75 * step(abs(at.x), 15.);
 
         // 4. Shadow's dark patch, the fire of his shoes and the light of his trail.
-        vec2 d = vec2(at.x - feet.x, feet.y - at.y);       // d.y grows behind him
+        float across = at.x - feet.x;
+        across -= ${(2 * Math.PI * RADIUS).toFixed(4)} * floor(across / ${(2 * Math.PI * RADIUS).toFixed(4)} + .5); // the short way round
+        vec2 d = vec2(across, feet.y - at.y);       // d.y grows behind him
         color *= 1. - .8 * exp(-dot(d * vec2(1.4, 1.), d * vec2(1.4, 1.)) * 1.9);
         vec3 fire = mix(vec3(.8, .12, .04), vec3(1., .55, .08), golden);
         color += fire * (.35 * exp(-abs(d.x) * 2. - abs(d.y) * .8)

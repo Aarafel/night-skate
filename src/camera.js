@@ -2,7 +2,8 @@
 // turns, and frames the big moments: boss entrances, combos and the finish.
 import * as T from 'three';
 import { level, inBlast, stageId } from './rules.js';
-import { onWall } from './tunnel.js';
+import { onWall, roundness } from './tunnel.js';
+import { AROUND, RADIUS } from './course.js';
 import { cameraShot, BLAST_HIT, BLAST_TIME } from './fightMoves.js';
 const { smoothstep: smooth, lerp, clamp } = T.MathUtils;
 
@@ -11,7 +12,7 @@ export function createCamera() {
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
     point = new T.Vector3();
-  let x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
+  let lastX = 0, x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -40,7 +41,16 @@ export function createCamera() {
         return;
       }
       // Stay a little behind the player sideways, so steering is visible.
-      x += (p.x * 0.82 - x) * ease(8);
+      // In the tunnel it follows completely, also when he crosses the ceiling
+      // and his position jumps from one end of the unrolled wall to the other.
+      const round = roundness(p, p.s);
+      if (Math.abs(p.x - lastX) > AROUND / 2) {
+        const jump = Math.sign(p.x - lastX) * AROUND;
+        x += jump;
+        lean += jump / RADIUS;
+      }
+      lastX = p.x;
+      x += (p.x * lerp(0.82, 1, round) - x) * ease(8 + 4 * round);
       pull += (6.9 + speed * 0.2 + (doom ? 0.8 : 0) - pull) * ease(3);
       fov += (52 + speed * 3 + (p.real - p.dash < 0.2 ? 3 : 0) - fov) * ease(3.5);
       high += (Number(wantHigh) - high) * ease(6);

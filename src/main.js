@@ -91,8 +91,10 @@ function event(id, beat) {
     view.shake(1.6);
     freeze = 0.08;
   } else if (id === 'hurt') {
-    view.shake(1);
+    view.shake(1.5);
+    freeze = 0.07;
     effects.burst(x, floor + 1, z, 0xffc531, 26, 6, 0.1, speed);
+    effects.flash(x, floor + 1.1, z - 0.7, 1.8);
   } else if (id === 'impact') {
     view.shake(0.45);
     const safe = state.attack?.safe;
@@ -145,6 +147,7 @@ function simulate(dt) {
       if (o.type === 'capsule') continue;
       effects.burst(at.x, at.y, -o.s, o.type === 'drone' ? 0xff8a30 : 0xff5a30, 34, 9, 0.14, state.speed * 0.8);
       effects.flash(at.x, at.y, -o.s, 2.2);
+      effects.debris(at.x, at.y, -o.s, o.type === 'drone' ? 7 : 16, o.type === 'drone' ? 0x59657a : o.type === 'wall' ? 0xd07a22 : 0x8a4a22, state.speed);
     }
   if (state.stage !== before) playTrack(stageId(state));
   if (state.result) {

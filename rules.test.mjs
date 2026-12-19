@@ -187,3 +187,43 @@ test('100 collected rings heal one point, but never above the maximum', () => {
   assert.equal(p.hp, MAX_HP);
   assert.equal(p.healRings, 100);
 });
+test('in the tunnel he can skate over the ceiling and back to the floor', () => {
+  const p = fresh();
+  practice(p, 2);
+  p.objects = [];
+  p.s = p.tunnel.start + 60;
+  let top = 0;
+  for (let i = 0; i < 120 * 4 && !(top > 20 && Math.abs(p.x) < 2); i++) {
+    p.s = Math.min(p.s, p.tunnel.end - 60);
+    tick(p, { KeyD: true }, 1 / 120, quiet);
+    top = Math.max(top, Math.abs(p.x));
+    assert.ok(Math.abs(p.x) < 22.1);
+  }
+  assert.ok(top > 20 && Math.abs(p.x) < 2, 'full circle, highest ' + top.toFixed(1));
+});
+test('Super Shadow throws two volleys of five spears, then they reload', () => {
+  const p = fresh();
+  practice(p, 1);
+  steps(p, 400);
+  p.chaos = 100;
+  command(p, 'KeyE', quiet);
+  const before = p.boss.hp;
+  for (let i = 0; i < 4; i++) {
+    command(p, 'KeyV', quiet);
+    steps(p, 72);
+  }
+  assert.equal(before - p.boss.hp, 40, 'ten spears of four damage');
+  steps(p, 240);
+  command(p, 'KeyV', quiet);
+  assert.ok(p.spear, 'reloaded');
+});
+test('the road stays calm for three seconds after the tunnel', () => {
+  const p = fresh();
+  practice(p, 2);
+  p.objects = [];
+  p.s = p.tunnel.end + 1;
+  steps(p, 120 * 2);
+  assert.equal(stageId(p), 'flood');
+  steps(p, 120 * 1.5);
+  assert.equal(stageId(p), 'doom');
+});

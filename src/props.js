@@ -1,10 +1,10 @@
 // Everything on the road: rings, boost pads, blocks, walls, drones and gates.
 import * as T from 'three';
-import { gateX, GATES } from './course.js';
+import { gateX, GATES, RADIUS } from './course.js';
 import { gateS, stageId, inBlast } from './rules.js';
 import { strikeState } from './fightMoves.js';
 import { LASER_GAP } from './rules.js';
-import { onWall, RADIUS } from './tunnel.js';
+import { onWall } from './tunnel.js';
 import { phongMaterial } from './phong.js';
 const smooth = T.MathUtils.smoothstep;
 const FAR = 150;

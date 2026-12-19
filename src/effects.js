@@ -77,6 +77,17 @@ export function createEffects(scene) {
     return { m, life: 0 };
   });
   let nextArc = 0;
+  // Broken pieces of crates and drones. They tumble, bounce and stay on the road for a moment.
+  const PIECES = 48;
+  const rubble = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), PIECES);
+  rubble.frustumCulled = false;
+  rubble.castShadow = true;
+  scene.add(rubble);
+  const pieces = Array.from({ length: PIECES }, (_, i) => {
+    rubble.setColorAt(i, color.set(0xffffff));
+    return { p: new THREE.Vector3(), v: new THREE.Vector3(), spin: new THREE.Vector3(), size: new THREE.Vector3(), life: 0, turn: 0 };
+  });
+  let nextPiece = 0;
   // Glowing cracks in the road where the boss was slammed down.
   const cracks = new THREE.Mesh(
     new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2),
@@ -124,6 +135,19 @@ export function createEffects(scene) {
       flash.color.set(hex);
       flash.intensity = 25 * power;
     },
+    debris(x, y, z, count, hex, speed) {
+      for (let i = 0; i < count; i++) {
+        const b = pieces[nextPiece];
+        b.p.set(x + (Math.random() - 0.5) * 2.6, y + (Math.random() - 0.5) * 1.6, z);
+        b.v.set((Math.random() - 0.5) * 15, 3 + Math.random() * 9, -speed * (0.75 + 0.7 * Math.random()));
+        b.spin.randomDirection();
+        b.size.set(0.2 + Math.random() * 0.9, 0.1 + Math.random() * 0.4, 0.2 + Math.random() * 0.6);
+        b.life = 1.5;
+        rubble.setColorAt(nextPiece, color.set(hex).multiplyScalar(0.6 + 0.8 * Math.random()));
+        nextPiece = (nextPiece + 1) % PIECES;
+      }
+      rubble.instanceColor.needsUpdate = true;
+    },
     crack(x, z) {
       cracks.position.set(x, 0.06, z);
       cracks.material.uniforms.age.value = 0;
@@ -154,6 +178,21 @@ export function createEffects(scene) {
       s.life = 0.13;
     },
     update(dt, speed) {
+      pieces.forEach((b, i) => {
+        if (b.life > 0) {
+          b.life -= dt;
+          b.turn += dt * 11;
+          b.v.y -= 22 * dt;
+          b.p.addScaledVector(b.v, dt);
+          if (b.p.y < 0.15) (b.p.y = 0.15), (b.v.y *= -0.35), b.v.multiplyScalar(0.8);
+        }
+        o.position.copy(b.p);
+        o.quaternion.setFromAxisAngle(b.spin, b.turn);
+        o.scale.copy(b.size).multiplyScalar(Math.max(0, Math.min(1, b.life * 3)));
+        o.updateMatrix();
+        rubble.setMatrixAt(i, o.matrix);
+      });
+      rubble.instanceMatrix.needsUpdate = true;
       const age = cracks.material.uniforms.age;
       age.value = Math.min(1, age.value + dt / 1.6);
       cracks.visible = age.value < 1;
@@ -197,7 +236,7 @@ export function createEffects(scene) {
       }
     },
     clear() {
-      for (const b of bits) b.life = 0;
+      for (const b of [...bits, ...pieces]) b.life = 0;
       for (const w of waves) w.life = 0;
       flash.intensity = 0;
     },

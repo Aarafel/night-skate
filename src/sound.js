@@ -102,6 +102,20 @@ function thump(t, beat) {
   drum.start(t);
   drum.stop(t + 0.5);
 }
+// Bent metal: a thump, a burst of noise and a few high tones that do not fit together.
+function crash(t) {
+  thump(t, 4);
+  for (const freq of [430, 677, 1190, 1735]) {
+    const tone = context.createOscillator(), gain = context.createGain();
+    tone.type = 'square';
+    tone.frequency.setValueAtTime(freq * (0.95 + 0.1 * Math.random()), t);
+    gain.gain.setValueAtTime(0.05, t);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.2 + 120 / freq);
+    tone.connect(gain).connect(bus);
+    tone.start(t);
+    tone.stop(t + 0.6);
+  }
+}
 export function sound(id, beat = 0) {
   if (!context) return;
   const t = context.currentTime;
@@ -110,6 +124,7 @@ export function sound(id, beat = 0) {
     lastRing = t;
   }
   if (id === 'hit' && beat) thump(t, beat);
+  if (id === 'crash') return crash(t);
   if (id === 'blast') return thump(t, 4); // The recording is already running, see 'gather'.
   if (['launch', 'explosion', 'impact', 'wave', 'defeat', 'slam'].includes(id)) {
     const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9, slam: 0.9 }[id] || 0.88;
