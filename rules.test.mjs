@@ -5,6 +5,7 @@ import { fresh, tick, command, retry, rank, stageId, level, isSuper, homingTarge
 import { LANES, laneOf } from './src/course.js';
 import { startAttack } from './src/attacks.js';
 import { robot } from './src/robot.js';
+import { skate, nextStyle, styleName } from './src/skating.js';
 
 const quiet = () => {};
 function play(skill, hz = 60, limit = 400) {
@@ -226,4 +227,60 @@ test('the road stays calm for three seconds after the tunnel', () => {
   assert.equal(stageId(p), 'flood');
   steps(p, 120 * 1.5);
   assert.equal(stageId(p), 'doom');
+});
+
+test('the free run lasts two minutes, has no enemies and cannot be lost', () => {
+  for (const careful of [true, false]) {
+    const p = fresh(true), seen = new Set();
+    while (!p.result && p.real < 130) {
+      seen.add(stageId(p));
+      assert.equal(p.boss, null);
+      assert.ok(!p.objects.some((o) => o.type === 'drone'));
+      const { keys, jump } = careful ? robot(p) : { keys: {} };
+      if (jump) command(p, 'Space', quiet);
+      tick(p, keys, 1 / 60, quiet);
+    }
+    assert.equal(p.result, 'win');
+    assert.ok(Math.abs(p.real - 120) < 0.1);
+    assert.deepEqual([...seen], ['run', 'flood', 'escape']);
+  }
+});
+test('Super Shadow flies up and down, boosts, and lands when the form ends', () => {
+  const p = fresh(true);
+  p.objects = [];
+  steps(p, 60);
+  command(p, 'KeyE', quiet);
+  for (let i = 0; i < 120; i++) tick(p, { KeyW: true }, 1 / 120, quiet);
+  assert.ok(p.alt > 4 && p.alt <= 5.5, 'height ' + p.alt);
+  const before = p.speed;
+  command(p, 'Space', quiet);
+  assert.ok(p.speed > before + 30 && p.y === 0, 'a boost, not a jump');
+  for (let i = 0; i < 120; i++) tick(p, { KeyS: true }, 1 / 120, quiet);
+  assert.equal(p.alt, 0);
+  for (let i = 0; i < 120; i++) tick(p, { KeyW: true }, 1 / 120, quiet);
+  p.superLeft = 0.001;
+  steps(p, 240);
+  assert.equal(isSuper(p), false);
+  assert.equal(p.alt, 0);
+});
+test('all three skating styles move smoothly', () => {
+  const names = new Set();
+  for (let n = 0; n < 3; n++) {
+    names.add(styleName());
+    const spot = () => ({ x: 0, y: 0, z: 0 }), pivot = { position: spot(), rotation: spot() };
+    const angles = [], keep = (...a) => angles.push(...a), finger = () => [keep, keep, keep];
+    const limbs = [1, -1].map((side) => ({ side, leg: [0.3, 0.45], thigh: keep, knee: keep, ankle: keep, arm: keep, elbow: keep, wrist: keep, fingers: [finger()] }));
+    let last = null;
+    for (let t = 0; t < 4; t += 1 / 120) {
+      angles.length = 0;
+      pivot.position.y = 5; // the model code leaves its own height here: every style has to reset it
+      skate({ t, skateTime: t, skating: true, air: false, glide: 0, pace: 0.6, turn: 0, steer: 0, state: { speed: 40, carve: 0 }, land: 0, progress: 0, strike: 0, kick: 0, running: true, blend: 0.2, pivot, spine: keep, head: keep, limbs });
+      assert.equal(pivot.position.y, 0);
+      assert.ok(angles.every(Number.isFinite));
+      if (last) angles.forEach((a, i) => assert.ok(Math.abs(a - last[i]) < 0.35, styleName() + ' jumps'));
+      last = [...angles];
+    }
+    nextStyle(fresh());
+  }
+  assert.equal(names.size, 3);
 });

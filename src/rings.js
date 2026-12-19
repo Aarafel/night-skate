@@ -1,6 +1,6 @@
 // Ring patterns. Every run gets new random patterns. Each road segment (80 m)
 // holds one pattern that fits its obstacle, so rings never lead into danger.
-import { LANE, LANES, SEGMENT, clamp, laneOf } from './course.js';
+import { LANE, LANES, SEGMENT, GATE_GAP, clamp, laneOf, gateX, gateY, gateS, GATES } from './course.js';
 
 export const PATTERN_BONUS = 5; // Extra rings for catching a whole pattern.
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -45,6 +45,7 @@ const FITS = {
 
 // Add patterns until the list reaches 180 m ahead of the player.
 export function extendRings(p) {
+  if (p.sky) return extendSky(p);
   while (p.ringSegment * SEGMENT < p.s + 180) {
     const segment = p.ringSegment++,
       start = segment * SEGMENT;
@@ -58,8 +59,22 @@ export function extendRings(p) {
     spots.forEach(([d, x, y], i) => p.rings3d.push({ s: start + d, x, y, group, step: i, value: i === spots.length - 1 ? 5 : 1, taken: 0 }));
   }
 }
+// The last stage: a trail of rings through the air that leads from gate to gate.
+// `ringSegment` counts single rings here, one every 10 metres.
+function extendSky(p) {
+  const each = 10, perGate = GATE_GAP / each, from = gateS(p, 0);
+  while (from + p.ringSegment * each < p.s + 180) {
+    const n = p.ringSegment++, step = n % perGate, gate = Math.floor(n / perGate);
+    if (!step) p.skyGroup = { size: perGate - 1, caught: 0 };
+    if (!step || (!p.free && gate >= GATES - 1)) continue; // the gate itself is here
+    const u = smooth(step / perGate), turn = Math.sin((step / perGate) * Math.PI * 2);
+    const x = gateX(gate) + (gateX(gate + 1) - gateX(gate)) * u + 1.2 * turn;
+    const y = gateY(gate) + (gateY(gate + 1) - gateY(gate)) * u + 0.8 * Math.abs(turn);
+    p.rings3d.push({ s: from + n * each, x, y: 1.1 + y, group: p.skyGroup, step, value: step === perGate - 1 ? 5 : 1, taken: 0 });
+  }
+}
 // Start new patterns when a stage with other obstacles begins.
 export function resetRings(p, from) {
   p.rings3d = p.rings3d.filter((r) => r.s < from);
-  p.ringSegment = Math.ceil(from / SEGMENT);
+  p.ringSegment = p.sky ? 0 : Math.ceil(from / SEGMENT);
 }

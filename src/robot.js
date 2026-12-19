@@ -1,5 +1,5 @@
 // A simple robot player. The tests use it, and `?auto` shows it in the browser.
-import { gateX, sideways } from './course.js';
+import { gateX, gateY, sideways } from './course.js';
 import { stageId, homingTarget, HOMING } from './rules.js';
 import { laserX } from './attacks.js';
 
@@ -39,5 +39,6 @@ export function robot(p, skill = 1, memo = {}) {
   // In the air Space is the homing attack. On the ground, jump at a boss that is resting.
   if (p.y > 0) jump = p.vy < 5 && !!homingTarget(p);
   else if (p.boss && !a && p.boss.rest > 0.9 && p.stageAge > 3 && p.time >= p.bossReady && p.chain < HOMING.bossHits) jump = true;
-  return { keys: { KeyA: d < -0.25, KeyD: d > 0.25 }, jump };
+  const climb = stageId(p) === 'escape' ? gateY(p.gate) - p.alt : 0;
+  return { keys: { KeyA: d < -0.25, KeyD: d > 0.25, KeyW: climb > 0.4, KeyS: climb < -0.4 }, jump };
 }

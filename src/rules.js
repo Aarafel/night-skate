@@ -3,7 +3,7 @@
 import { strideRate } from './skating.js';
 import { KICK, CONTACT, COMBO_BEATS, COMBO_TIME, COMBO_DAMAGE, RUSH_HITS, RUSH_TIME, RUSH_DAMAGE, BLAST_HIT, BLAST_TIME, BLAST_DAMAGE } from './fightMoves.js';
 import { BOSSES, startAttack, stepAttack, rivalSpot } from './attacks.js';
-import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT, tunnelOf, AROUND, sideways } from './course.js';
+import { ROAD, LANE, clamp, layout, runLength, GATES, gateX, gateY, gateS, SEGMENT, tunnelOf, AROUND, sideways } from './course.js';
 import { extendRings, resetRings, PATTERN_BONUS } from './rings.js';
 
 export const STAGES = [
@@ -16,6 +16,10 @@ export const STAGES = [
 export const SPEEDS = [28, 37, 47]; // Metres per second at chaos levels 1 to 3.
 export const SUPER_SPEED = 62;
 export const SUPER_TIME = 26;
+// Flying as Super Shadow: how fast he climbs, how high, and how that changes his speed.
+export const FLIGHT = { climb: 10, top: 5.5, tunnel: 2.6, side: 21, trade: 1.3 };
+export const BOOST = { speed: 34, time: 0.7, rest: 1.3 }; // Space while flying
+export const FREE_TIME = 120; // seconds of the free run
 export const COST = { spear: 5, control: 35 };
 export const MAX_HP = 5;
 export const DASH = { distance: LANE, rate: 15, guardEvery: 0.6, guard: 0.26 };
@@ -29,12 +33,15 @@ export const RINGS_PER_HEAL = 100;
 export const HOMING = { time: 0.2, reach: 34, bossHits: 3, bossDamage: 3, bossRest: 5 };
 
 const never = -99;
-export function fresh() {
+export function fresh(free = false) {
   const p = {
+    free, // free run: two minutes, no enemies, he cannot lose
     // Clocks: `time` slows down during Chaos Control, `real` does not.
     time: 0, real: 0, stage: 0, stageAge: 0, stageStart: 0,
     // Body
     x: 0, y: 0, s: 0, vx: 0, vy: 0, speed: 0, turn: 0, skate: 0, edgeSide: 0, hurryTo: 0, carve: 0,
+    // Super Shadow's flight: height above the road, speed up or down, moment of the last boost
+    alt: 0, climb: 0, boost: never, best: 0, sky: false,
     // Resources
     hp: MAX_HP, rings: 0, healRings: 0, healed: never, chaos: 0, superLeft: 0,
     // Moments when something last happened, used by rules and animation
@@ -76,7 +83,8 @@ function enterStage(p, index) {
   p.stageAge = 0;
   p.stageStart = p.s;
   p.calm = 0;
-  p.objects = layout(stageId(p), p.s + SEGMENT);
+  p.sky = stageId(p) === 'escape';
+  p.objects = layout(stageId(p), p.s + SEGMENT, p.free);
   p.tunnel = tunnelOf(stageId(p), Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT);
   resetRings(p, Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT - (p.s ? 0 : SEGMENT));
   p.attack = p.homing = null;
@@ -92,13 +100,19 @@ function enterStage(p, index) {
     p.superAt = p.real;
   }
 }
+// The free run skips the boss stages.
+function nextStage(p) {
+  let next = p.stage + 1;
+  while (p.free && BOSSES[STAGES[next].id]) next++;
+  enterStage(p, next);
+}
 // After losing, try the same stage again. The clock keeps running.
 export function retry(p) {
   p.deaths++;
   p.hp = MAX_HP;
   p.rings = Math.max(20, p.rings);
   p.chaos = 34;
-  p.superLeft = p.outro = p.push = p.x = p.y = p.vy = 0;
+  p.superLeft = p.outro = p.push = p.x = p.y = p.vy = p.alt = p.climb = 0;
   p.combo = p.rush = p.blast = p.strike = p.slowUntil = p.hurt = never;
   p.spear = null;
   p.loads = SPEAR.loads;
@@ -155,6 +169,7 @@ function hurt(p, fx) {
     if (stageId(p) !== 'escape') p.superLeft = Math.max(0.01, p.superLeft - 2);
     return;
   }
+  if (p.free) return;
   p.hp--;
   p.chaos = Math.max(0, p.chaos - 34);
   if (p.hp <= 0) p.result = 'down';
@@ -260,6 +275,13 @@ export function command(p, key, fx) {
   } else if (key === 'Space') {
     if (kicking) return;
     if (p.homing) return void (p.again = true);
+    // Flying without a boss: Space is a short burst of speed instead of a jump.
+    if (isSuper(p) && !p.boss) {
+      if (p.real - p.boost < BOOST.rest) return;
+      p.boost = p.real;
+      p.speed += BOOST.speed;
+      return fx('boost');
+    }
     if (p.y > 0) return startHoming(p, fx);
     p.vy = 11;
     fx('jump');
@@ -275,7 +297,7 @@ export function command(p, key, fx) {
     else if (!--p.loads) p.reload = SPEAR.reload;
     p.shot = p.real;
     const i = level(p) - 1;
-    p.spear = { age: 0, targets, count: SPEAR.count[i], damage: SPEAR.damage[i], landed: 0, golden, x: p.x, y: p.y + 1, s: p.s };
+    p.spear = { age: 0, targets, count: SPEAR.count[i], damage: SPEAR.damage[i], landed: 0, golden, x: p.x, y: p.y + p.alt + 1, s: p.s };
     fx('arc');
   } else if (key === 'KeyF') {
     // No kicks while Shadow is still changing into Super Shadow.
@@ -321,7 +343,7 @@ export function command(p, key, fx) {
       p.attack = p.homing = null;
       fx('warp');
     } else if (p.boss?.superUsed) say(p, 'ONCE PER FIGHT');
-    else if (p.chaos >= 100) {
+    else if (p.chaos >= 100 || p.free) {
       if (p.boss) p.boss.superUsed = true;
       p.superLeft = SUPER_TIME;
       p.loads = SPEAR.loads;
@@ -342,6 +364,11 @@ export function tick(p, keys, dt, fx) {
   p.time += world;
   p.stageAge += world;
 
+  if (p.free && p.real >= FREE_TIME) {
+    p.result = 'win';
+    return fx('win');
+  }
+
   movePlayer(p, keys, dt, world, combo, fx);
   if (p.homing) moveHoming(p, world, fx);
   else p.lunge = Math.max(0, p.lunge - world / 0.35);
@@ -351,10 +378,10 @@ export function tick(p, keys, dt, fx) {
   if (inBlast(p)) releaseBlast(p, dt, fx);
   if (p.boss) fight(p, dt, world, combo, fx);
   else if (stageId(p) === 'escape') passGates(p, fx);
-  else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p))) {
+  else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p), p.free)) {
     // After the tunnel the road stays empty for a moment, so the player can settle.
     p.calm += world;
-    if (!p.tunnel || p.calm > CALM) enterStage(p, p.stage + 1);
+    if (!p.tunnel || p.calm > CALM) nextStage(p);
   }
 }
 
@@ -370,7 +397,9 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   } else if (!p.boss) p.chaos = Math.max(0, p.chaos - 0.7 * world);
 
   p.turn += (steer - p.turn) * ease(13);
-  p.vx += (steer * (12.5 + level(p)) - p.vx) * ease(15);
+  // In the air he slides a little further, like a plane.
+  if (isSuper(p)) p.vx += (steer * FLIGHT.side - p.vx) * ease(9);
+  else p.vx += (steer * (12.5 + level(p)) - p.vx) * ease(15);
   if (combo) p.vx = 0;
   const stride = strideRate(p, steer);
   p.carve += (p.edgeSide - p.carve) * ease(16);
@@ -400,22 +429,36 @@ function movePlayer(p, keys, dt, world, combo, fx) {
     p.chain = 0;
   }
 
-  const pace = keys.KeyW || keys.ArrowUp ? 4 : keys.KeyS || keys.ArrowDown ? -6 : 0;
+  // W and S: faster and slower on the road, up and down in the air.
+  const up = keys.KeyW || keys.ArrowUp ? 1 : keys.KeyS || keys.ArrowDown ? -1 : 0;
+  fly(p, isSuper(p) && !combo ? up : 0, dt, inside);
+  // Diving makes him faster and climbing makes him slower.
+  const pace = isSuper(p) ? -FLIGHT.trade * p.climb : up > 0 ? 4 : up * 6;
   const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
   p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
+  p.best = Math.max(p.best, p.speed);
   p.s += p.speed * world;
   p.skate += dt * (world / dt) ** 0.5 * stride;
 }
 
+// Super Shadow can fly up and down. When the form ends he sinks back to the road.
+function fly(p, up, dt, inTunnel) {
+  const top = FLIGHT.top + (FLIGHT.tunnel - FLIGHT.top) * inTunnel;
+  const wanted = isSuper(p) ? up * FLIGHT.climb : p.alt ? -9 : 0;
+  p.climb += (wanted - p.climb) * (1 - Math.exp(-7 * dt));
+  const next = p.alt + p.climb * dt;
+  p.alt = clamp(next, 0, Math.max(top, p.alt - 8 * dt));
+  if (next !== p.alt) p.climb = 0; // he reached the road or the highest point
+}
+
 function collectRings(p, fx) {
-  if (stageId(p) === 'escape') return;
   extendRings(p);
   // The magnet: the higher the speed level, the wider the reach.
   const reach = 1.7 + 0.35 * level(p);
   for (const ring of p.rings3d) {
     if (ring.s > p.s + 0.8) break;
     if (ring.taken || ring.missed) continue;
-    if (Math.hypot(sideways(p.x, ring.x), 0.8 * (p.y + 0.9 - ring.y)) > reach) {
+    if (Math.hypot(sideways(p.x, ring.x), 0.8 * (p.y + p.alt + 0.9 - ring.y)) > reach) {
       ring.missed = true;
       continue;
     }
@@ -437,6 +480,7 @@ function collectRings(p, fx) {
 }
 
 function touchObjects(p, world, fx) {
+  const height = p.y + p.alt;
   for (const o of p.objects) {
     if (o.gone || o === p.homing?.target) continue;
     const d = o.s - p.s;
@@ -445,7 +489,7 @@ function touchObjects(p, world, fx) {
     if (o.hit || d > 1 || d < -2) continue;
     const near = Math.abs(sideways(o.x, p.x));
     if (o.type === 'pad') {
-      if (near > 2 || p.y > 1) continue;
+      if (near > 2 || height > 1) continue;
       o.hit = true;
       p.speed += 14;
       addChaos(p, 14);
@@ -466,7 +510,7 @@ function touchObjects(p, world, fx) {
       continue;
     }
     const touching =
-      o.type === 'wall' ? p.y < 1.05 : o.type === 'drone' ? near < 1.25 && p.y < 3 : near < 2 && p.y < 2;
+      o.type === 'wall' ? height < 1.05 : o.type === 'drone' ? near < 1.25 && height < 3 : near < 2 && height < 2;
     if (!touching) continue;
     o.hit = true;
     // A spinning jump or the Super form destroys drones. Super also breaks blocks.
@@ -507,7 +551,7 @@ function fight(p, dt, world, combo, fx) {
       heal(p, 2, fx);
       p.strike = p.combo = p.rush = never;
       p.tries = 0;
-      enterStage(p, p.stage + 1);
+      nextStage(p);
     }
     return;
   }
@@ -613,13 +657,13 @@ function releaseBlast(p, dt, fx) {
 }
 
 function passGates(p, fx) {
-  if (p.s < p.stageStart + SEGMENT + p.gate * GATE_GAP) return;
-  if (Math.abs(p.x - gateX(p.gate)) < 2.5) {
+  if (p.s < gateS(p, p.gate)) return;
+  if (Math.abs(p.x - gateX(p.gate)) < 2.5 && Math.abs(p.alt - gateY(p.gate)) < 2.5) {
     p.score += 1000;
     fx('gate');
   }
-  if (++p.gate < GATES) return;
+  if (++p.gate < GATES || p.free) return; // the free run ends by time
   p.result = 'win';
   fx('win');
 }
-export const gateS = (p, i) => p.stageStart + SEGMENT + i * GATE_GAP;
+export { gateS };

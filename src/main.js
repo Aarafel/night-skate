@@ -13,7 +13,7 @@ import { createPlayer } from './player.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
-import { lastPush } from './skating.js';
+import { lastPush, nextStyle } from './skating.js';
 import { onWater } from './course.js';
 import { CREDITS_TIME } from './credits.js';
 import { createSpears } from './spears.js';
@@ -49,7 +49,8 @@ const marker = new T.Mesh(
 marker.renderOrder = 5;
 scene.add(marker);
 
-let state = fresh(),
+let free = options.has('free'); // the mode chosen in the menu
+let state = fresh(free),
   mode = 'menu', // menu, play, paused, finish, result
   keys = {}, // keys held down right now
   clock = 0, // animation time
@@ -106,6 +107,13 @@ function event(id, beat) {
   else if (id === 'charge') {
     effects.ring(x, floor + 0.12, z, 0xff6a2c, 6);
     view.shake(0.2);
+  } else if (id === 'boost') {
+    // He breaks the sound barrier: a ring around him, a flash and gold sparks.
+    const up = floor + state.alt + 1.1;
+    effects.ring(x, up, z - 1, 0xffd870, 9, false);
+    effects.flash(x, up, z - 0.5, 2.4);
+    effects.burst(x, up, z, 0xffc23a, 46, 11, 0.09, speed * 0.6);
+    view.shake(0.5);
   } else if (id === 'bounce') {
     effects.burst(x + Math.sign(x) * 0.8, floor + 0.8, z, 0x8fe8ff, 24, 7, 0.07, speed);
     view.shake(0.25);
@@ -154,7 +162,7 @@ function simulate(dt) {
     }
   if (state.stage !== before) playTrack(stageId(state));
   if (state.result) {
-    mode = state.result === 'win' ? 'finish' : 'result';
+    mode = state.result === 'win' && !state.free ? 'finish' : 'result';
     state.total = state.real; // The clock stops here.
     finish = 0;
     keys = {};
@@ -230,7 +238,7 @@ function drawMarker(p) {
 }
 
 function begin() {
-  state = fresh();
+  state = fresh(free);
   const stage = Number(options.get('stage')) || 0;
   if (stage) practice(state, stage);
   view.reset();
@@ -238,6 +246,18 @@ function begin() {
 function play() {
   if (mode === 'finish' && finish > 1) mode = 'result'; // Enter skips the credits.
   else if (mode !== 'play' && mode !== 'finish') go();
+}
+// Back to the main menu, to choose the other mode.
+function toMenu() {
+  mode = 'menu';
+  state = fresh(free);
+  finish = 0;
+  keys = {};
+  player.clear();
+  effects.clear();
+  view.reset();
+  ambience(null);
+  pause();
 }
 function go() {
   const resume = mode === 'paused';
@@ -265,7 +285,10 @@ window.onkeydown = (e) => {
   if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'F3'].includes(k)) e.preventDefault();
   if (e.repeat) return;
   keys[k] = true;
-  if (k === 'Enter') play();
+  if (mode === 'menu' && (k === 'Enter' || k === 'KeyF')) free = k === 'KeyF';
+  if (k === 'Enter' || (mode === 'menu' && k === 'KeyF')) play();
+  else if (k === 'KeyQ' && (mode === 'paused' || mode === 'result')) toMenu();
+  else if (k === 'KeyT') say(state, 'SKATING   ' + nextStyle(state));
   else if (k === 'Escape') mode === 'paused' ? play() : stop();
   else if (k === 'KeyM') muted = mute();
   else if (k === 'F3') showFps = !showFps;
@@ -282,7 +305,11 @@ window.onblur = () => !options.has('auto') && stop();
 // Mouse: a short click throws a spear, dragging turns the camera.
 let press = null;
 screen.onpointerdown = (e) => {
-  if (mode !== 'play') return play();
+  if (mode !== 'play') {
+    // The second button of the menu starts the free run.
+    if (mode === 'menu') free = (e.offsetX / screen.clientWidth) * 1920 > 600 && (e.offsetX / screen.clientWidth) * 1920 < 1090 && (e.offsetY / screen.clientHeight) * 1080 > 860;
+    return play();
+  }
   press = { moved: 0 };
   screen.setPointerCapture(e.pointerId);
 };
@@ -310,6 +337,8 @@ function flyOn(dt) {
   p.s += p.speed * dt;
   p.skate += dt;
   p.y = Math.max(0, p.y - 6 * dt);
+  p.climb = 0;
+  p.alt *= 1 - ease(1.5);
   // Wide, slow curves from side to side.
   const away = 2.4 * Math.sin(finish * 0.6) - p.x;
   p.turn += (Math.max(-0.7, Math.min(0.7, away * 0.6)) - p.turn) * ease(3);

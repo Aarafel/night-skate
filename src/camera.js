@@ -1,7 +1,7 @@
 // Third-person camera. It follows Shadow, pulls back with speed, rolls into
 // turns, and frames the big moments: boss entrances, combos and the finish.
 import * as T from 'three';
-import { level, inBlast, stageId } from './rules.js';
+import { level, inBlast, isSuper, stageId } from './rules.js';
 import { onWall, roundness } from './tunnel.js';
 import { AROUND, RADIUS } from './course.js';
 import { cameraShot, BLAST_HIT, BLAST_TIME } from './fightMoves.js';
@@ -55,24 +55,27 @@ export function createCamera() {
       }
       lastX = p.x;
       x += (p.x * lerp(0.82, 1, round) - x) * ease(8 + 4 * round);
+      // Flying: the camera hangs back during a boost and tips into the turns.
+      const golden = isSuper(p), rush = Math.max(0, 1 - (p.real - p.boost) / 0.9);
+      const height = p.y * 0.4 + p.alt * 0.8;
       pull += (6.9 + speed * 0.2 + (doom ? 0.8 : 0) - pull) * ease(3);
-      fov += (52 + speed * 3 + (p.real - p.dash < 0.2 ? 3 : 0) - fov) * ease(3.5);
+      fov += (52 + speed * 3 + (p.real - p.boost < 0.5 ? 20 : 0) - (golden ? 0.5 * p.climb : 0) + (p.real - p.dash < 0.2 ? 3 : 0) - fov) * ease(3.5);
       high += (Number(viewpoint === 1) - high) * ease(6);
       close += (Number(viewpoint === 2) - close) * ease(6);
-      const stride = Math.cos((p.skate * Math.PI * 2) / 1.55);
-      roll += (-0.055 * p.turn - 0.013 * stride - roll) * ease(6);
+      const stride = golden ? 0 : Math.cos((p.skate * Math.PI * 2) / 1.55);
+      roll += (-(golden ? 0.15 : 0.055) * p.turn - 0.013 * stride - roll) * ease(6);
       shake *= Math.exp(-5 * dt);
       if (!orbit.held) {
         orbit.yaw *= Math.exp(-4 * dt);
         orbit.pitch *= Math.exp(-4 * dt);
       }
-      const dist = pull + high * 1.6 - close * 2.7;
+      const dist = pull + 1.3 * rush + high * 1.6 - close * 2.7;
       eye.set(
         x + dist * Math.sin(orbit.yaw),
-        3.15 + high * 1.5 - close * 1.15 + orbit.pitch + p.y * 0.4,
+        3.15 + high * 1.5 - close * 1.15 + orbit.pitch + height,
         z + dist * Math.cos(orbit.yaw),
       );
-      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.45) + p.y * 0.4, z - 3);
+      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.45) + height + (golden ? 0.06 * p.climb : 0), z - 3);
 
       // Boss entrance: look past Shadow at the boss, low and from the side.
       if (p.boss && p.stageAge < 2.5) {
@@ -131,8 +134,8 @@ export function createCamera() {
       if (hit) skipCloseUp = p.superAt;
       if (since < 1.1 && !finish && p.superAt !== skipCloseUp) {
         const k = smooth(since, 0, 0.15) * (1 - smooth(since, 0.7, 1.1));
-        blendEye(k, p.x + (p.x > 0 ? -3 : 3), 1.7, z - 3.4);
-        blendLook(k, p.x, 2.1, z);
+        blendEye(k, p.x + (p.x > 0 ? -3 : 3), 1.7 + p.alt, z - 3.4);
+        blendLook(k, p.x, 2.1 + p.alt, z);
       }
       if (p.outro) {
         const u = 2.6 - p.outro,

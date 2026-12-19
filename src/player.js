@@ -13,7 +13,7 @@ import { powerEffects } from './power.js';
 import { createBlast } from './blast.js';
 import { KICK, BLAST_HIT, BLAST_TIME, attackSpot } from './fightMoves.js';
 import { createFist } from './fist.js';
-import { isSuper, inBlast, level, ROLL, stageId } from './rules.js';
+import { isSuper, inBlast, level, ROLL, BOOST, stageId } from './rules.js';
 const { smoothstep: smooth, clamp, lerp } = T.MathUtils;
 // Where the chaos trail leaves his body: bone, width in metres, heat level from which it burns.
 const STREAMS = [
@@ -23,6 +23,8 @@ const STREAMS = [
   { bone: 'Needle1_B_L', width: 0.34, from: 0.55 }, { bone: 'Needle1_B_R', width: 0.34, from: 0.55 },
   { bone: 'Needle1_U_L', width: 0.3, from: 0.6 }, { bone: 'Needle1_U_R', width: 0.3, from: 0.6 },
 ];
+
+const MIDDLE = 1.3; // height of his body's centre while flying: he leans and rolls around this point
 
 export async function createPlayer(scene) {
   const hero = await loadShadow(),
@@ -46,7 +48,9 @@ export async function createPlayer(scene) {
     sideways = new T.Vector3(1, 0, 0),
     forward = new T.Vector3(0, 0, 1);
   let heat = 0,
-    flying = 0;
+    flying = 0,
+    bank = 0, // how far he leans into a turn while flying
+    swing = 0; // how fast that changes
   const clearTrails = () => [wake, trail, splash].forEach((effect) => effect.clear());
 
   return {
@@ -73,7 +77,7 @@ export async function createPlayer(scene) {
       hero.root.visible = !golden && !vanished;
       gold.root.visible = golden && !vanished;
 
-      spot.set(p.x, p.y, -p.s);
+      spot.set(p.x, p.y + p.alt, -p.s);
       let turn = 0,
         pitch = 0;
       if (hit) {
@@ -93,7 +97,7 @@ export async function createPlayer(scene) {
       // Homing attack on a boss: fly from the road to the boss and back.
       if (p.lunge && !hit) {
         spot.x = lerp(spot.x, target.x, p.lunge);
-        spot.y = lerp(spot.y, Math.max(p.y, target.y - 0.6), p.lunge);
+        spot.y = lerp(spot.y, Math.max(p.y + p.alt, target.y - 0.6), p.lunge);
         spot.z = lerp(spot.z, target.z + 1.1, p.lunge);
       }
       actor.root.position.copy(spot);
@@ -102,15 +106,28 @@ export async function createPlayer(scene) {
       // Super Shadow flies. He rises while he gathers the Chaos Blast.
       const rising = blasting ? smooth(charging, 0.1, 1.3) * (1 - smooth(charging, BLAST_TIME - 0.5, BLAST_TIME - 0.1)) : 0;
       flying += ((golden && !hit && !blasting && p.y < 0.4 ? 1 : 0) - flying) * (1 - Math.exp(-9 * dt));
-      actor.root.position.y += (near ? 1 : 2.1) * rising + flying * (0.12 + 0.1 * Math.sin(t * 2.3));
-      actor.root.rotation.set(0.05 * Math.sin(t * 1.7) * flying, Math.PI - 0.2 * p.turn + turn + whip, 0.65 * p.turn * flying);
-      // Barrel roll: one full turn around the middle of his body.
-      const rolling = (p.real - p.dash) / ROLL;
+      actor.root.position.y += (near ? 1 : 2.1) * rising + flying * (0.16 + 0.14 * Math.sin(t * 2.6));
+      // A spring pulls the lean towards the steering. It swings past and comes back, so he feels heavy.
+      const step = Math.min(dt, 0.03);
+      swing += ((p.turn - bank) * 95 - swing * 11) * step;
+      bank += swing * step;
+      actor.root.position.x += 0.22 * flying * Math.sin(t * 1.3); // a slow figure eight, he never hangs still
+      const nose = -0.055 * p.climb + 0.07 * Math.sin(t * 1.7); // up when climbing, down when diving
+      const tip = (1.05 * bank + 0.06 * Math.sin(t * 1.3)) * flying;
+      actor.root.rotation.set(0, Math.PI - (0.2 + 0.25 * flying) * p.turn + turn + whip, tip);
+      // Lean around the middle of his body and not around his feet, so he stays inside his aura.
+      actor.root.position.x += MIDDLE * Math.sin(tip);
+      actor.root.position.y += MIDDLE * (1 - Math.cos(tip));
+      if (flying > 0.01) pitch += nose * flying;
+      // Barrel roll after a dash, and a faster one at each boost: a full turn around the middle of his body.
+      const boosting = p.real - p.boost < BOOST.time;
+      const rolling = boosting ? (p.real - p.boost) / BOOST.time : (p.real - p.dash) / ROLL;
+      const side = boosting ? Math.sign(p.turn) || 1 : p.dashSide;
       if (golden && rolling < 1 && !hit && !blasting) {
-        const angle = p.dashSide * Math.PI * 2 * smooth(rolling, 0, 1);
+        const angle = side * Math.PI * 2 * smooth(rolling, 0, 1);
         actor.root.quaternion.multiply(tilt.setFromAxisAngle(forward, angle));
-        actor.root.position.x += 1.15 * Math.sin(p.dashSide * Math.PI * 2 * smooth(rolling, 0, 1)) * 1;
-        actor.root.position.y += 1.15 * (1 - Math.cos(angle));
+        actor.root.position.x += MIDDLE * Math.sin(angle);
+        actor.root.position.y += MIDDLE * (1 - Math.cos(angle));
       }
       // After a crash he tumbles forward and catches himself.
       const trip = p.real - p.hurt;
@@ -119,8 +136,8 @@ export async function createPlayer(scene) {
 
       // The older animation modules read this description of the player.
       const state = {
-        x: p.x, y: p.y, s: p.s, speed: p.speed, carve: p.carve, moving, angle: 0, yaw: Math.PI,
-        grounded: p.y < 0.01 && !hit,
+        x: p.x, y: p.y + p.alt, s: p.s, speed: p.speed, carve: p.carve, moving, angle: 0, yaw: Math.PI,
+        grounded: p.y + p.alt < 0.01 && !hit,
         boost: level(p) > 2,
         throwing: (p.real - p.shot) / 0.42,
         // Arms and knees pulled in, then suddenly thrown open.
@@ -133,7 +150,7 @@ export async function createPlayer(scene) {
         hurtUntil: t + 1.65 - (p.real - p.hurt),
         charge: 0, land: 0, brake: 0,
       };
-      actor.pose(t, moving && !blasting, p.y > 0.01 && !hit && !blasting, state.boost, false, p.skate, p.turn, 0, state.kick, state);
+      actor.pose(t, moving && !blasting, (p.y > 0.01 || (!golden && p.alt > 0.3)) && !hit && !blasting, state.boost, false, p.skate, p.turn, 0, state.kick, state);
       // Put the kicking foot exactly on the boss at the moment of contact.
       if (hit?.limb) {
         actor.root.updateMatrixWorld(true);
@@ -158,7 +175,7 @@ export async function createPlayer(scene) {
       state.heat = heat;
       const gone = vanished || !moving;
       actor.bone('Spine').getWorldPosition(body).y = 0;
-      const onBody = { ...p, x: body.x }; // His body swings to the side while he skates.
+      const onBody = { ...p, x: body.x, y: p.y + p.alt }; // His body swings to the side while he skates.
       if (gone) clearTrails();
       else {
         wake.update(actor, { ...state, x: body.x }, t);

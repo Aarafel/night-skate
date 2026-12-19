@@ -297,7 +297,14 @@ export async function loadShadow(reference = null) {
       ? Math.max(-lowest + 0.033, strike * 0.38 - 0.08)
       : -lowest + (air ? 0.09 : 0.033);
     pivot.position.y += curlMix * 0.85 + strike * 0.08;
-    if (!kick && state.flying > 0) pivot.position.y += (1 + 0.1 * Math.sin(t * 3) - pivot.position.y) * state.flying;
+    if (!kick && state.flying > 0) {
+      // In the air nothing is left of the skating: no swaying, the body stays in the middle.
+      const still = 1 - state.flying;
+      pivot.position.x *= still;
+      pivot.rotation.y *= still;
+      pivot.rotation.z *= still;
+      pivot.position.y += (0.25 - pivot.position.y) * state.flying;
+    }
   }
   return {
     root,

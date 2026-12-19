@@ -54,7 +54,7 @@ export function createAura(scene) {
     motes.visible = halo.visible = remaining > 0;
     if (!halo.visible) return;
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
-    halo.position.copy(root.position).addScaledVector(up, 1.14 - 0.43 * curl);
+    halo.position.copy(root.position).addScaledVector(up, 1.3 - 0.43 * curl);
     const age = CONFIG.superFx.seconds - remaining;
     const pulse = Math.exp(-age * 4);
     const gather = THREE.MathUtils.smoothstep(age, 0, 0.36);

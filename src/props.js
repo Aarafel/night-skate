@@ -1,6 +1,6 @@
 // Everything on the road: rings, boost pads, blocks, walls, drones and gates.
 import * as T from 'three';
-import { gateX, GATES, RADIUS } from './course.js';
+import { gateX, gateY, GATES, RADIUS } from './course.js';
 import { gateS, stageId, inBlast } from './rules.js';
 import { strikeState } from './fightMoves.js';
 import { LASER_GAP } from './rules.js';
@@ -196,10 +196,10 @@ export function createProps(scene) {
     }
     const escape = stageId(p) === 'escape';
     small.count = large.count = 0;
-    const me = onWall(p, p.x, p.y + 0.9);
+    const me = onWall(p, p.x, p.y + p.alt + 0.9);
     // No rings during close-up shots: they would fly past right in front of the camera.
     const closeUp = (p.boss && strikeState(p)) || inBlast(p);
-    for (const r of escape || closeUp ? [] : p.rings3d) {
+    for (const r of closeUp ? [] : p.rings3d) {
       const d = r.s - p.s,
         since = r.taken ? p.real - r.taken : 0;
       if (d > FAR - 10 || (!r.taken && d < -3) || since > 0.16) continue;
@@ -215,14 +215,16 @@ export function createProps(scene) {
       mesh.setMatrixAt(mesh.count++, ring.matrix);
     }
     small.instanceMatrix.needsUpdate = large.instanceMatrix.needsUpdate = true;
-    gates.forEach((g, i) => {
+    // Six gate models are used again and again: model k shows the next gate with number k, k + 6, ...
+    gates.forEach((g, k) => {
+      const i = p.gate + ((((k - p.gate) % GATES) + GATES) % GATES);
       const d = gateS(p, i) - p.s;
-      g.visible = escape && i >= p.gate && d < 320;
+      g.visible = escape && d < 320 && (p.free || i < GATES);
       if (!g.visible) return;
-      g.position.set(gateX(i), 2.2, -gateS(p, i));
+      g.position.set(gateX(i), 2.2 + gateY(i), -gateS(p, i));
       g.scale.setScalar(i === p.gate ? 1 + 0.04 * Math.sin(t * 9) : 0.94);
     });
-    arch.visible = escape;
+    arch.visible = escape && !p.free;
     arch.position.z = -gateS(p, GATES - 1);
   };
 }

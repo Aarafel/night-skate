@@ -61,7 +61,7 @@ export function createSpears(scene) {
         const at = onWall(p, drone.x, 1.5, drone.s);
         goal.set(at.x, at.y, -drone.s);
       } else goal.copy(chest);
-      const hand = onWall(p, p.x + 0.4, p.y + 1.1);
+      const hand = onWall(p, p.x + 0.4, p.y + p.alt + 1.1);
       from.set(hand.x, hand.y, -p.s - 0.6);
       const fan = i - (a.count - 1) / 2;
       path(u, fan, group.position);

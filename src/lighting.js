@@ -146,7 +146,7 @@ export function setupLighting(scene) {
     rim.target.position.set(p.x, 1, z);
     moon.position.set(p.x - 26, 46, z + 10);
     moon.target.position.set(p.x, 0, z - 8);
-    bounce.position.set(p.x, p.y + 0.45, z + 0.5);
+    bounce.position.set(p.x, p.y + p.alt + 0.45, z + 0.5);
     bounce.color.setHex(golden ? 0xffb636 : 0xff3619);
     bounce.intensity = 3.2 * heat;
     sky.position.copy(camera.position);

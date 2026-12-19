@@ -2,8 +2,7 @@
 // Each line is [text, size]. An empty line leaves a gap.
 const LINES = [
   ['NIGHT SKATE', 92], ['CSC-317 Computer Graphics', 34], [],
-  ['GAME DESIGN AND DIRECTION', 26], ['Ghazy', 48], [],
-  ['CODE AND TESTING', 26], ['Ghazy', 48], ['with the AI assistants Gemini, Codex and Claude', 30], [],
+  ['MADE WITH', 26], ['Claude', 48], ['ChatGPT', 48], ['Gemini', 48], [],
   ['GRAPHICS LIBRARY', 26], ['Three.js', 48], [],
   ['3D MODELS', 26], ['Shadow and Super Shadow', 40], ['HiddenMatrixYT', 30], ['Eclipse', 40], ['DetexkiModels', 30],
   ['Black Doom', 40], ['Guilherme Navarro', 30], ['Sketchfab, CC BY 4.0', 26], [],

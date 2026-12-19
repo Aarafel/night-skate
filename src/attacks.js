@@ -116,9 +116,9 @@ export function stepAttack(a, p, dt, onHit) {
     if (s.aim && s.x === undefined && a.age >= s.at - s.aim) s.x = p.x;
     if (s.done || a.age < s.at) continue;
     s.done = true;
-    onHit(s, s.aim ? Math.abs(p.x - s.x) < s.radius && p.y < 0.95 : s.hits(p));
+    onHit(s, s.aim ? Math.abs(p.x - s.x) < s.radius && p.y + p.alt < 0.95 : s.hits(p));
   }
   const beam = laserX(a);
-  if (beam !== null && Math.abs(beam - p.x) < 0.7 && p.y < 0.7) onHit(a, true);
+  if (beam !== null && Math.abs(beam - p.x) < 0.7 && p.y + p.alt < 0.7) onHit(a, true);
   return a.age >= a.end;
 }

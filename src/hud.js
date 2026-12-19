@@ -1,9 +1,10 @@
 // The 2D layer: health, rings, chaos bar, boss bar, hints and menus.
 // It is drawn with the canvas 2D API on top of the finished 3D picture.
-import { STAGES, MAX_HP, COST, SPEAR, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, inBlast, RINGS_PER_HEAL } from './rules.js';
+import { STAGES, MAX_HP, COST, SPEAR, SUPER_TIME, FREE_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, inBlast, RINGS_PER_HEAL } from './rules.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { laserX } from './attacks.js';
-import { GATES, gateX } from './course.js';
+import { GATES, gateX, gateY } from './course.js';
+import { styleName } from './skating.js';
 import { drawCredits } from './credits.js';
 export const screen = document.querySelector('#screen'),
   ctx = screen.getContext('2d', { alpha: false });
@@ -57,9 +58,11 @@ function hint(p) {
   if (fighting && isSuper(p)) return ['F   PUNCH RUSH        E   CHAOS BLAST', gold];
   if (p.chaos >= 100 && !isSuper(p) && !p.boss?.superUsed) return ['E   BECOME SUPER SHADOW', gold];
   if (stageId(p) === 'escape') {
-    const x = gateX(Math.min(p.gate, GATES - 1));
-    return ['GATES   ' + (x < -1 ? '◄ LEFT' : x > 1 ? 'RIGHT ►' : 'CENTER'), gold];
+    const next = p.free ? p.gate : Math.min(p.gate, GATES - 1), x = gateX(next), y = gateY(next) - p.alt;
+    return ['GATE   ' + (x < -1 ? '◄ LEFT' : x > 1 ? 'RIGHT ►' : 'CENTER') + (y > 1.5 ? '   W  UP' : y < -1.5 ? '   S  DOWN' : '') + '        SPACE   BOOST', gold];
   }
+  if (isSuper(p) && !p.boss) return ['W / S   FLY UP AND DOWN        SPACE   BOOST', gold];
+  if (p.free && p.stageAge < 8) return ['E   BECOME SUPER SHADOW', gold];
   const o = p.objects.find((q) => !q.gone && !q.hit && q.s > p.s && q.s - p.s < p.speed * 1.5);
   if (!o) return null;
   return [{ wall: 'SPACE   JUMP', drone: 'V  OR  CLICK   CHAOS SPEAR', pad: 'BOOST PAD', laser: 'A / D   GO THROUGH THE GAP', capsule: 'HEALTH HIGH ON THE WALL' }[o.type] || 'A / D   CHANGE LANE', cyan];
@@ -84,7 +87,7 @@ function abilities(p) {
     ['V', golden ? 'SPEARS' : 'SPEAR', golden ? (p.loads ? p.loads + ' / ' + SPEAR.loads : 'reload ' + Math.ceil(p.reload)) : COST.spear + ' rings', golden ? p.loads > 0 : p.rings >= COST.spear],
     ['F', golden ? 'RUSH' : 'KICK', golden ? 'free' : 'after dodge', p.boss && (golden || p.window > p.time || isSlow(p))],
     ['X', 'CONTROL', COST.control + ' chaos', golden || p.chaos >= COST.control],
-    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : 'full bar', golden || (p.chaos >= 100 && !p.boss?.superUsed)],
+    ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : 'full bar', golden || p.free || (p.chaos >= 100 && !p.boss?.superUsed)],
   ];
   slots.forEach(([key, name, cost, ready], i) => {
     const x = 1262 + i * 152;
@@ -113,7 +116,7 @@ function status(p) {
 }
 function score(p) {
   panel(1560, 42, 300, 130, navy, 20);
-  text(clock(p.real), 1850, 104, 50, white, 'right', IMPACT);
+  text(clock(p.free ? Math.max(0, FREE_TIME - p.real) : p.real), 1850, 104, 50, white, 'right', IMPACT);
   text(p.score + ' PTS', 1845, 148, 26, cyan, 'right');
 }
 function topBar(p) {
@@ -161,9 +164,9 @@ function menu(p, mode) {
   shade.addColorStop(1, '#02081400');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 1920, 1080);
-  const top = win ? 'THE SUN RISES' : first ? 'A CHAOS PURSUIT' : `STAGE ${p.stage + 1} / 5   ${STAGES[p.stage].name}`;
+  const top = win ? (p.free ? 'TWO MINUTES ARE OVER' : 'THE SUN RISES') : first ? 'A CHAOS PURSUIT' : (p.free ? 'FREE RUN' : `STAGE ${p.stage + 1} / 5`) + '   ' + STAGES[p.stage].name;
   text(top, 112, 150, 30, cyan);
-  const [a, b] = first ? ['NIGHT', 'SKATE'] : paused ? ['PIT', 'STOP'] : win ? ['STAGE', 'CLEAR'] : ['SHADOW', 'DOWN'];
+  const [a, b] = first ? ['NIGHT', 'SKATE'] : paused ? ['PIT', 'STOP'] : win ? (p.free ? ['FREE', 'RUN'] : ['STAGE', 'CLEAR']) : ['SHADOW', 'DOWN'];
   text(a, 108, 335, 190, white, 'left', IMPACT);
   text(b, 92, 500, 190, gold, 'left', IMPACT);
   if (first || paused) {
@@ -174,11 +177,15 @@ function menu(p, mode) {
       ['F', 'Teleport kick after a clean dodge'],
       ['X', 'Chaos Control: slow time, then F for a combo'],
       ['E', 'Super Shadow when the chaos bar is full'],
+      ['W  S', 'Faster, slower.  Super Shadow: fly up and down'],
     ];
     rows.forEach(([key, action], i) => {
-      text(key, 112, 590 + i * 45, 27, gold);
-      text(action, 300, 590 + i * 45, 27);
+      text(key, 112, 570 + i * 43, 27, gold);
+      text(action, 300, 570 + i * 43, 27);
     });
+  } else if (win && p.free) {
+    text(p.score + ' PTS', 112, 645, 110, gold, 'left', IMPACT);
+    text(`Rings ${p.pickups}     Perfect lines ${p.patterns}     Top speed ${Math.round(p.best * 3.6)} km/h`, 112, 730, 32, cyan);
   } else if (win) {
     text('RANK', 112, 625, 44);
     text(rank(p), 260, 645, 130, gold, 'left', IMPACT);
@@ -188,7 +195,13 @@ function menu(p, mode) {
   panel(112, 876, 470, 92, gold, 22);
   const action = first ? 'START' : paused ? 'RESUME' : win ? 'PLAY AGAIN' : 'TRY AGAIN';
   text(action + '   /   ENTER', 358, 936, 34, '#081025', 'center');
-  text('Drag  look around     C  camera     M  mute     Esc  pause     R  restart', 112, 1025, 24, grey);
+  if (first) {
+    panel(612, 876, 470, 92, cyan, 22);
+    text('FREE RUN   /   F', 858, 936, 34, '#081025', 'center');
+    text('2 minutes, no enemies', 858, 1000, 24, cyan, 'center');
+  }
+  text('T   SKATING STYLE:  ' + styleName(), 112, 1000, 24, gold);
+  text('Drag  look around     C  camera     M  mute     Esc  pause     R  restart' + (first ? '' : '     Q  main menu'), 112, 1045, 24, grey);
 }
 
 let shown = 1;
@@ -226,7 +239,7 @@ export function hud(p, mode, options) {
     const k = Math.min(1, p.stageAge * 5, (2.2 - p.stageAge) * 4);
     ctx.globalAlpha = k;
     panel(0, 640, 1920, 150, '#050a1ab0');
-    text('STAGE ' + (p.stage + 1), 960, 683, 30, cyan, 'center');
+    text(p.free ? 'FREE RUN' : 'STAGE ' + (p.stage + 1), 960, 683, 30, cyan, 'center');
     text(STAGES[p.stage].name, 960 + 60 * (1 - k), 765, 92, gold, 'center', IMPACT);
     ctx.globalAlpha = 1;
   } else {

@@ -35,10 +35,12 @@ export const sideways = (a, b) => a - b - AROUND * Math.round((a - b) / AROUND);
 export function tunnelOf(stage, start) {
   return stage === 'flood' ? { start: start + TUNNEL_FROM * SEGMENT - 14, end: start + runLength(stage) } : null;
 }
-export function layout(stage, start) {
+// `free` is the free run: the bridge is twice as long and there are no drones.
+export function layout(stage, start, free = false) {
   const first = Math.ceil(start / SEGMENT);
   const list = [];
-  (RUNS[stage] || []).forEach((kind, i) => {
+  for (let i = 0; i < runLength(stage, free) / SEGMENT; i++) {
+    const kind = RUNS[stage][i % RUNS[stage].length];
     const segment = first + i,
       s = segment * SEGMENT + 30,
       safe = laneOf(segment),
@@ -57,12 +59,14 @@ export function layout(stage, start) {
     if (kind === 'mover') add('mover', others[0]);
     if (kind === 'drone') add('drone', safe);
     if (kind === 'drones') LANES.forEach((x, j) => add('drone', x, j * 9));
-  });
-  return list;
+  }
+  return free ? list.filter((o) => o.type !== 'drone') : list;
 }
-export const runLength = (stage) => (RUNS[stage]?.length || 0) * SEGMENT;
+export const runLength = (stage, free = false) => (RUNS[stage]?.length || 0) * SEGMENT * (free && stage === 'run' ? 2 : 1);
 
 // The last stage: golden gates on the way to the sunrise.
 export const GATE_GAP = 150;
-export const gateX = (i) => [0, -4, 3.6, -3, 4, 0][i];
+export const gateX = (i) => [0, -4, 3.6, -3, 4, 0][i % 6];
+export const gateY = (i) => [0, 1.4, 3.2, 0.6, 3.6, 1.6][i % 6]; // how high he has to fly
 export const GATES = 6;
+export const gateS = (p, i) => p.stageStart + SEGMENT + i * GATE_GAP;
