@@ -42,8 +42,13 @@ export async function loadDoom(scene) {
   const arms = ['L', 'R'].map((id) => ({ side: id === 'L' ? 1 : -1, upper: driver('UpperArm_' + id), fore: driver('ForeArm_' + id), hand: bones['Hand_' + id] }));
   const cloth = Object.keys(bones).filter((n) => /^(Cloth|Chain)\d/.test(n)).map((n) => [driver(n), Number(n.match(/\d/)[0])]);
   const eye = new THREE.PointLight(0xff3a18, 0, 26, 1.6);
-  eye.position.set(0, HEIGHT * 0.28, 3);
-  root.add(eye);
+  // The light stays in the scene when Doom is hidden. If the number of lights changes,
+  // the graphics card has to rebuild every lit material, and the game stutters.
+  scene.add(eye);
+  const moveEye = () => {
+    eye.position.set(0, HEIGHT * 0.28, 3).applyEuler(root.rotation).add(root.position);
+    if (!root.visible) eye.intensity = 0;
+  };
 
   // `a` is the current attack. `hurt` is 1 right after a hit and fades to 0.
   function pose(t, a, hurt, rage) {
@@ -89,5 +94,5 @@ export async function loadDoom(scene) {
     eye.intensity = 20 + 110 * charge;
   }
   root.visible = false;
-  return { root, pose, head: bones.Head, hands: arms.map((a) => a.hand) };
+  return { moveEye, root, pose, head: bones.Head, hands: arms.map((a) => a.hand) };
 }

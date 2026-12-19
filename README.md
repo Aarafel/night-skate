@@ -1,6 +1,6 @@
 # Night Skate
 
-A 3D skating chase for CSC-317 Computer Graphics. Shadow skates across an endless bridge, beats two bosses and escapes into the sunrise. One run takes about 2 to 4 minutes.
+A 3D skating chase for CSC-317 Computer Graphics. Shadow skates across an endless bridge, beats two bosses and escapes into the sunrise. One run takes about 3 to 5 minutes.
 
 ![Night Skate](docs/img/menu.jpg)
 
@@ -18,45 +18,48 @@ Opening `index.html` directly does not work, because browsers block 3D models lo
 | Stage | What to do |
 | --- | --- |
 | 1. Moonlight Bridge | Collect rings. They fill the chaos bar, and a fuller bar makes Shadow faster. |
-| 2. Eclipse | Dodge his attacks, then hit back. Below half health he gets faster. |
-| 3. Flood District | The same road under water and heavy rain, with moving crates. |
+| 2. Eclipse | A rival who skates like Shadow. Dodge his bump, burning trail and spin, then hit back. Below half health he also teleports. |
+| 3. Flood District | The road under water, then a round tunnel where you can skate up the walls. Go through the gaps in the laser gates. |
 | 4. Black Doom | A giant with an eye laser, meteors and a hand slam. |
 | 5. Sunrise | Super Shadow races through the golden gates. |
 
-You have five health points. Every 100 rings you collect gives one back, and beating a boss gives two. If you lose, you retry the same stage and the boss is 20% weaker.
+You have five health points. Every 100 rings you collect gives one back, and beating a boss gives two. A green capsule high on the tunnel wall also gives two. Catch a whole ring pattern for five extra rings. If you lose, you retry the same stage and the boss is 20% weaker.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| A / D or arrows | Steer. Double-tap to dash |
+| A / D or arrows | Steer. Double-tap to dash exactly one lane |
 | W / S | Faster / slower |
 | Space | Jump. Press again in the air for a homing attack on a drone or boss |
 | V or left click | Chaos Spear, costs 5 rings |
-| F | Teleport kick after a clean dodge |
+| F | Teleport kick after a clean dodge. As Super Shadow: a rush of punches |
 | X, then F | Chaos Control (slow time), then a four-hit combo |
-| E | Super Shadow when the bar is full. Press again for Chaos Blast |
+| E | Super Shadow when the bar is full, once per boss fight. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
 | C | High or normal camera |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
 | M, Esc, R, F3 | Mute, pause, restart, frame rate |
 
-Useful for a demo: add `?stage=1` (Eclipse), `?stage=3` (Black Doom) or `?stage=4` (Sunrise) to the address to start there. `?auto=1` lets a robot play.
+Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?stage=3` (Black Doom) or `?stage=4` (Sunrise) to the address to start there. `?auto=1` lets a robot play.
 
 ## Code map
 
 | File | Job |
 | --- | --- |
 | `src/main.js` | Input, the frame loop and what happens on each game event |
-| `src/rules.js`, `attacks.js`, `course.js` | Game rules, boss attacks and the road. No graphics |
+| `src/rules.js`, `attacks.js`, `course.js`, `rings.js` | Game rules, boss attacks, the road and the random ring patterns. No graphics |
+| `src/fightMoves.js` | Kicks, combo, punches and blast: timing, positions and camera shots |
 | `src/camera.js` | Third-person camera and cinematic shots |
 | `src/lighting.js`, `mood.js` | Lights, sky, rain, fog and the colours of each stage |
 | `src/phong.js` | Phong lighting written by hand (rings and gates) |
 | `src/bridge.js` | Endless bridge, city, wet road and mirror reflection |
+| `src/tunnel.js` | The round tunnel and the function that bends the floor |
 | `src/bloom.js` | Glow, light shafts and colour grading |
 | `src/player.js`, `shadow.js`, `skating.js`, `combat.js` | Shadow's model, skating and fighting |
 | `src/bosses.js`, `eclipse.js`, `doom.js` | The bosses and how their attacks look |
-| `src/plume.js`, `trails.js`, `wake.js`, `effects.js`, `aura.js` | Chaos trail, lightning, water spray, sparks |
+| `src/chaosTrail.js`, `ghosts.js`, `energy.js`, `blast.js` | Chaos trail, dash copies, lightning on the body, Chaos Blast |
+| `src/wake.js`, `splash.js`, `effects.js`, `aura.js` | Water spray, sparks and the golden glow |
 | `src/props.js` | Rings, crates, walls, drones, boost pads and gates |
 | `src/hud.js`, `sound.js` | 2D display, music and sounds |
 | `src/robot.js` | Robot player for tests and demos |
@@ -75,7 +78,7 @@ A robot plays the whole game without graphics at different skill levels and fram
 - [Shadow The Hedgehog](https://sketchfab.com/3d-models/shadow-the-hedgehog-14bd84573d5a437e89dbcd752d5993c1) and [Super Shadow The Hedgehog](https://sketchfab.com/3d-models/super-shadow-the-hedgehog-c55926f7eeab424bac8efed8cb3db076) by HiddenMatrixYT, CC BY 4.0
 - [Eclipse the Darkling](https://sketchfab.com/3d-models/eclipse-the-darkling-dd3bc6f8ad0c4725864046c56f16cf85) by DetexkiModels, CC BY 4.0
 - [Black Doom](https://sketchfab.com/3d-models/black-doom-sonic-x-shadow-generations-febd19a132d44a438f311ef7a033dac2) by Guilherme Navarro, CC BY 4.0
-- Kick and hit movements sampled from Adobe Mixamo animations
+- Kick, punch, flying and hit movements sampled from Adobe Mixamo animations
 - Music and some sounds come from existing recordings and a [reference video](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s). We do not own them. They are here for a class project only.
 - Shadow, Eclipse and Black Doom are characters owned by SEGA. This is a non-commercial student project.
 - AI assistants (Gemini, Codex and Claude) were used to write and test code.

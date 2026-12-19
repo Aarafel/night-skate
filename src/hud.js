@@ -146,7 +146,7 @@ function screenEffects(p) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 1920, 1080);
   }
-  const flash = Math.max(0, 1 - Math.min(p.real - p.superAt, p.real < p.blast + BLAST_HIT ? 9 : p.real - p.blast - BLAST_HIT) / 0.35);
+  const flash = Math.max(0, 1 - Math.min(p.real - p.superAt, p.real < p.blast + BLAST_HIT ? 9 : 2.5 * (p.real - p.blast - BLAST_HIT)) / 0.35);
   if (!flash) return;
   ctx.fillStyle = `rgba(255,238,190,${0.85 * flash})`;
   ctx.fillRect(0, 0, 1920, 1080);

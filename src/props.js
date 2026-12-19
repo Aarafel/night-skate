@@ -1,7 +1,8 @@
 // Everything on the road: rings, boost pads, blocks, walls, drones and gates.
 import * as T from 'three';
 import { gateX, GATES } from './course.js';
-import { gateS, stageId } from './rules.js';
+import { gateS, stageId, inBlast } from './rules.js';
+import { strikeState } from './fightMoves.js';
 import { LASER_GAP } from './rules.js';
 import { onWall, RADIUS } from './tunnel.js';
 import { phongMaterial } from './phong.js';
@@ -196,7 +197,9 @@ export function createProps(scene) {
     const escape = stageId(p) === 'escape';
     small.count = large.count = 0;
     const me = onWall(p, p.x, p.y + 0.9);
-    for (const r of escape ? [] : p.rings3d) {
+    // No rings during close-up shots: they would fly past right in front of the camera.
+    const closeUp = (p.boss && strikeState(p)) || inBlast(p);
+    for (const r of escape || closeUp ? [] : p.rings3d) {
       const d = r.s - p.s,
         since = r.taken ? p.real - r.taken : 0;
       if (d > FAR - 10 || (!r.taken && d < -3) || since > 0.16) continue;

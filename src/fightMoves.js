@@ -114,7 +114,7 @@ export function cameraShot(hit, side, doom) {
   if (hit.kind === 'rush') {
     const turn = 1.25 - 0.4 * smooth(hit.time, 0.2, 0.9);
     return hit.beat < 6
-      ? shot([side * 4.1 * Math.sin(turn), 0.25, 4.1 * Math.cos(turn)], [side * 0.1, 0.05, 0.4], 46)
+      ? shot([side * 4.7 * Math.sin(turn), 0.4, 4.7 * Math.cos(turn)], [side * 0.1, 0.35, 0.4], 48)
       : shot([side * 3, -0.7, 4.6], [0, 0.9 + 1.2 * smooth(hit.since, 0, 0.3), -0.6], 54);
   }
   return [

@@ -99,8 +99,8 @@ export function createCamera() {
       if (hit) skipCloseUp = p.superAt;
       if (since < 1.1 && !finish && p.superAt !== skipCloseUp) {
         const k = smooth(since, 0, 0.15) * (1 - smooth(since, 0.7, 1.1));
-        blendEye(k, p.x + (p.x > 0 ? -2.6 : 2.6), 1.25, z - 2.6);
-        blendLook(k, p.x, 1.25, z);
+        blendEye(k, p.x + (p.x > 0 ? -3 : 3), 1.7, z - 3.4);
+        blendLook(k, p.x, 2.1, z);
       }
       if (p.outro) {
         const u = 2.6 - p.outro,

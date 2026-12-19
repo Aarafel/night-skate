@@ -339,6 +339,7 @@ export async function createBosses(scene, effects) {
         a = p.attack;
       rival.root.visible = b?.id === 'eclipse';
       doom.root.visible = b?.id === 'doom';
+      doom.moveEye();
       if (b?.id !== 'eclipse') rivalTrail.clear(), rivalTrail.hide();
       if (!b) {
         target.set(p.x, 1, -p.s - 5);
