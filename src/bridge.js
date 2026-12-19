@@ -134,13 +134,13 @@ export function bridge(scene) {
           map: light,
           color: 0xaadaff,
           transparent: true,
-          opacity: 0.6,
+          opacity: 0.4,
           depthWrite: false,
           blending: T.AdditiveBlending,
         }),
       );
       glow.position.set(side * 5.56, 9.46, z);
-      glow.scale.set(6, 3, 1);
+      glow.scale.set(5, 2.2, 1);
       city.add(glow);
     }
   const copy = city.clone();

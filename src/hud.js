@@ -196,8 +196,8 @@ export function hud(p, mode, options) {
     if (h) {
       ctx.font = 'italic 40px ' + IMPACT;
       const w = ctx.measureText(h[0]).width + 90;
-      panel(960 - w / 2, 806, w, 70, navy, 18);
-      text(h[0], 966, 856, 40, h[1], 'center', IMPACT);
+      panel(960 - w / 2, 832, w, 70, navy, 18);
+      text(h[0], 966, 882, 40, h[1], 'center', IMPACT);
     }
   }
   const up = p.real - p.levelUp;

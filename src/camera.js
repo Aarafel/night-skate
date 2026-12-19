@@ -38,8 +38,8 @@ export function createCamera() {
       }
       // Stay a little behind the player sideways, so steering is visible.
       x += (p.x * 0.8 - x) * ease(7);
-      pull += (5.7 + speed * 0.45 + (doom ? 1.4 : 0) - pull) * ease(3);
-      fov += (56 + speed * 5 + (p.real - p.dash < 0.2 ? 4 : 0) - fov) * ease(3.5);
+      pull += (5.7 + speed * 0.22 + (doom ? 0.8 : 0) - pull) * ease(3);
+      fov += (55 + speed * 4 + (p.real - p.dash < 0.2 ? 4 : 0) - fov) * ease(3.5);
       high += (Number(wantHigh) - high) * ease(6);
       const stride = Math.cos((p.skate * Math.PI * 2) / 1.55);
       roll += (-0.055 * p.turn - 0.013 * stride - roll) * ease(6);
@@ -54,13 +54,13 @@ export function createCamera() {
         2.75 + high * 3.4 + orbit.pitch + p.y * 0.4,
         z + dist * Math.cos(orbit.yaw),
       );
-      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.1 : 1.5) + p.y * 0.4, z - 3);
+      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.5) + p.y * 0.4, z - 3);
 
       // Boss entrance: look past Shadow at the boss, low and from the side.
       if (p.boss && p.stageAge < 2.5) {
         const k = smooth(p.stageAge, 0, 0.5) * (1 - smooth(p.stageAge, 1.9, 2.5));
         blendEye(k, p.x + 2.6, 0.9, z + 3.9);
-        blendLook(k, lerp(p.x, target.x, 0.6), doom ? 4.2 : 1.7, z - 9);
+        blendLook(k, lerp(p.x, target.x, 0.6), doom ? 5 : 1.7, z - 9);
       }
       // Kicks swing to the side. Combos circle around the fight.
       if (hit) {
@@ -69,7 +69,7 @@ export function createCamera() {
           ? smooth(h, 0.05, 0.25) * (1 - smooth(h, 2, 2.3))
           : 0.85 * smooth(h, 0.05, 0.22) * (1 - smooth(h, 0.52, 0.72));
         const angle = hit.combo ? 1.45 - 0.55 * smooth(h, 0.3, 1.5) + 0.3 * smooth(h, 1.5, 2) : 1.1;
-        const r = (doom ? 6.2 : 4) + (hit.combo ? 2 * smooth(h, 1.9, 2.2) : 0);
+        const r = (doom ? 7 : 4) + (hit.combo ? 2 * smooth(h, 1.9, 2.2) : 0);
         blendEye(k, target.x + p.side * r * Math.sin(angle), target.y + 0.5, target.z + r * Math.cos(angle));
         look.lerp(target, k);
       }

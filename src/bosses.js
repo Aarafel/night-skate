@@ -48,6 +48,25 @@ function flameMaterial(outer, inner) {
   });
 }
 
+// Dark rock with glowing cracks.
+function lavaMaterial() {
+  return new T.ShaderMaterial({
+    vertexShader: 'varying vec3 at,n;void main(){at=position;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 at,n;
+    float hash(vec3 p){return fract(sin(dot(p,vec3(41.3,289.1,73.7)))*4375.5);}
+    void main(){
+      // Distance to the nearest of some random points gives the crack pattern.
+      vec3 p=at*2.6,cell=floor(p);float a=9.,b=9.;
+      for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){
+        vec3 c=cell+vec3(x,y,z);float d=length(c+vec3(hash(c),hash(c+7.),hash(c+13.))-p);
+        if(d<a){b=a;a=d;}else if(d<b)b=d;}
+      float crack=1.-smoothstep(.02,.2,b-a);
+      float light=.35+.65*max(0.,dot(normalize(n),normalize(vec3(.3,.8,.5))));
+      gl_FragColor=vec4(vec3(.13,.05,.05)*light+crack*vec3(1.9,.55,.1),1.);
+    }`,
+  });
+}
+
 export async function createBosses(scene, effects) {
   const rival = await eclipse(scene),
     doom = await loadDoom(scene);
@@ -74,8 +93,8 @@ export async function createBosses(scene, effects) {
   // Rocks (Doom) and spears (Eclipse) share one pool of eight.
   const shots = Array.from({ length: 8 }, () => ({
     rock: add(
-      new T.IcosahedronGeometry(0.95, 1),
-      new T.MeshStandardMaterial({ color: 0x2a1512, emissive: 0xff3a08, emissiveIntensity: 1.1, roughness: 1, flatShading: true }),
+      new T.IcosahedronGeometry(1, 2),
+      lavaMaterial(),
     ),
     tail: add(new T.ConeGeometry(0.85, 7, 14, 1, true).translate(0, 3.9, 0), flameMaterial(0xff2a04, 0xffd070)),
     spear: add(new T.ConeGeometry(0.2, 3.4, 8).rotateX(Math.PI / 2), basic(0xf2a5ff)),
@@ -216,13 +235,13 @@ export async function createBosses(scene, effects) {
       recoil = hit ? smooth(hit.u, CONTACT, 1) : 0,
       intro = smooth(p.stageAge, 0.2, 2.4);
     // He rises out of the flood, floats, and sinks back when he is beaten.
-    const y = lerp(-9, 6.2, intro) + 0.45 * Math.sin(t * 1.5) - falling * 14;
+    const y = lerp(-10, 5, intro) + 0.45 * Math.sin(t * 1.5) - falling * 14;
     doom.root.position.set(b.x + (p.outro ? Math.sin(t * 60) * 0.25 : 0), y, -p.s - b.gap - 1.5 * recoil);
     doom.root.rotation.set(falling * 0.5, Math.atan2(p.x - b.x, b.gap) * 0.6, 0.05 * Math.sin(t));
     doom.pose(t, a, Math.exp(-(p.real - p.hitReal) * 6), b.hp <= b.max / 2);
     target.copy(doom.root.position);
-    target.y += 1.6;
-    target.z += 1.9;
+    target.y += 2.4;
+    target.z += 2.4;
   }
 
   return {

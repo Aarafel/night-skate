@@ -4,7 +4,7 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { outline } from './outline.js';
 
 const smooth = THREE.MathUtils.smoothstep;
-const HEIGHT = 11;
+const HEIGHT = 13.5;
 export async function loadDoom(scene) {
   const model = (await new GLTFLoader().loadAsync('./doom.glb')).scene;
   const root = new THREE.Group();
@@ -20,8 +20,9 @@ export async function loadDoom(scene) {
     if (n.isBone) bones[n.name.replace(/_\d+$/, '')] = n;
     if (!n.isMesh) return;
     n.frustumCulled = false;
-    n.material.roughness = 0.7;
-    glows.push(outline(n.material, 'vec3(1.,.16,.05)', 2.2, 1.2));
+    n.material.roughness = 0.6;
+    n.material.fog = false; // Keep him sharp against the red haze.
+    glows.push(outline(n.material, 'vec3(1.,.2,.06)', 3.2, 0.8));
   });
   model.updateMatrixWorld(true);
   // Turn a bone around the model's own X, Y, Z axes, starting from its rest pose.
@@ -84,8 +85,8 @@ export async function loadDoom(scene) {
       fore(-0.5 * push[i], -side * (0.35 + 0.25 * sway) * (1 - push[i]), side * 0.3 * raise[i]);
     });
     cloth.forEach(([turn, depth], i) => turn(-0.05 * depth * (0.4 + 0.6 * Math.sin(t * 2.6 - depth * 0.6 + i)) * 0.35, 0, 0.03 * Math.sin(t * 2 - depth)));
-    glows.forEach((g) => (g.value = 1.1 + 1.6 * charge + 5 * hurt + (rage ? 0.8 + 0.4 * Math.sin(t * 9) : 0)));
-    eye.intensity = 30 + 160 * charge;
+    glows.forEach((g) => (g.value = 0.6 + 0.7 * charge + 3 * hurt + (rage ? 0.5 + 0.3 * Math.sin(t * 9) : 0)));
+    eye.intensity = 20 + 110 * charge;
   }
   root.visible = false;
   return { root, pose, head: bones.Head, hands: arms.map((a) => a.hand) };

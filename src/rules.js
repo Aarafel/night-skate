@@ -277,7 +277,7 @@ function collectRings(p, fx) {
     p.pickups++;
     p.rings += ringValue(i);
     p.score += 100 * ringValue(i);
-    if (addChaos(p, ringValue(i) > 1 ? 4 : 1.2)) fx('charge');
+    if (addChaos(p, ringValue(i) > 1 ? 4 : 1)) fx('charge');
     else fx('ring');
   }
 }
@@ -340,7 +340,7 @@ function fight(p, dt, world, combo, fx) {
   // Follow the player. Eclipse skates just ahead, Doom floats further away.
   const doom = b.id === 'doom';
   const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -2.9 : 2.9), -5.4, 5.4);
-  b.gap += ((doom ? 19 : 6) - b.gap) * (1 - Math.exp(-2.6 * world));
+  b.gap += ((doom ? 21 : 6) - b.gap) * (1 - Math.exp(-2.6 * world));
 
   if (combo) {
     const before = p.real - dt - p.combo,

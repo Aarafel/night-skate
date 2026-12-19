@@ -8,7 +8,7 @@ const MOODS = {
   run: { fog: C(0x1b395c), horizon: C(0x4a5f95), zenith: C(0x060a22), disc: C(0xe8f3ff), ray: C(0x8fc4ff), neon: C(0x35b8e8), tint: C(0xffffff), water: 0, rain: 0, dark: 0, size: 1, rays: 0.55, height: 0.149, ember: 0 },
   eclipse: { fog: C(0x35204f), horizon: C(0x7a3f95), zenith: C(0x0c0418), disc: C(0xffc9f2), ray: C(0xd58bff), neon: C(0xc23cff), tint: C(0xe6c8ff), water: 0.15, rain: 0.5, dark: 1, size: 1.5, rays: 0.8, height: 0.17, ember: 0.3 },
   flood: { fog: C(0x125066), horizon: C(0x2f86a0), zenith: C(0x031422), disc: C(0xe6fff9), ray: C(0x7fffe6), neon: C(0x22e6c8), tint: C(0xcdf6ff), water: 1, rain: 1, dark: 0, size: 1, rays: 0.6, height: 0.149, ember: 0 },
-  doom: { fog: C(0x4a1218), horizon: C(0xb02a1a), zenith: C(0x150204), disc: C(0xff5a30), ray: C(0xff5a2a), neon: C(0xff3018), tint: C(0xffc0a8), water: 0.45, rain: 0, dark: 0, size: 2.1, rays: 0.85, height: 0.2, ember: 1 },
+  doom: { fog: C(0x2c0d1c), horizon: C(0x9c2a1c), zenith: C(0x0d0208), disc: C(0xff6a38), ray: C(0xff5a30), neon: C(0xff3018), tint: C(0xb9a0b4), water: 0.45, rain: 0, dark: 0, size: 2.4, rays: 0.6, height: 0.24, ember: 1 },
   escape: { fog: C(0xa8643c), horizon: C(0xffa050), zenith: C(0x27408a), disc: C(0xfff3c4), ray: C(0xffc878), neon: C(0xffc24a), tint: C(0xffe9cf), water: 0.7, rain: 0, dark: 0, size: 2.6, rays: 1.15, height: 0.1, ember: 0 },
 };
 export const mood = Object.fromEntries(

@@ -19,7 +19,8 @@ export function glowMap() {
   return paint(128, (c) => {
     const fade = c.createRadialGradient(64, 64, 0, 64, 64, 63);
     fade.addColorStop(0, 'white');
-    fade.addColorStop(0.48, '#ffffff99');
+    fade.addColorStop(0.18, '#ffffff88');
+    fade.addColorStop(0.5, '#ffffff22');
     fade.addColorStop(1, '#ffffff00');
     c.fillStyle = fade;
     c.fillRect(0, 0, 128, 128);

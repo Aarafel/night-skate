@@ -75,8 +75,9 @@ function event(id, beat) {
     effects.burst(x, 1.2, z, 0xffd050, 90, 13, 0.12, speed);
     view.shake(0.8);
   } else if (id === 'explosion') {
-    effects.ring(x, 0.2, z, 0xffb040, 14);
-    view.shake(0.6);
+    const blast = state.real - state.blast < 0.1;
+    if (blast) effects.ring(x, 0.2, z, 0xffb040, 22);
+    view.shake(blast ? 1 : 0.35);
   } else if (id === 'rage') {
     effects.ring(target.x, target.y, target.z, 0xff3010, 14, false);
     view.shake(0.8);

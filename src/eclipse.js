@@ -22,7 +22,8 @@ export async function eclipse(scene) {
       n.frustumCulled = false;
       n.material.roughness = 0.53;
       n.material.emissive.setHex(0x2a1038);
-      outline(n.material, 'vec3(.75,.22,1.)');
+      outline(n.material, 'vec3(1.,.35,1.)', 2.2, 1.7);
+      n.material.fog = false;
     }
     if (n.isBone) bones[n.name.replace(/_\d+$/, '')] = n;
   });

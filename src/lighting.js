@@ -59,7 +59,8 @@ function makeLampCones(scene) {
     fragmentShader: `varying float h,depth,rim;varying vec3 w;uniform vec3 tint;uniform float clock;
     void main(){
       float dust=.75+.25*sin(w.z*.7+clock*2.)*sin(w.y*2.1-clock);
-      float a=.17*pow(h,1.6)*pow(rim,1.6)*dust*smoothstep(1.5,9.,depth)*(1.-smoothstep(60.,115.,depth));
+      // Keep values above zero: pow() of a negative number is invalid and shows as black.
+      float a=.17*pow(max(h,.001),1.6)*pow(max(rim,.001),1.6)*dust*smoothstep(1.5,9.,depth)*(1.-smoothstep(60.,115.,depth));
       gl_FragColor=vec4(tint*1.2,a);
     }`,
   });
