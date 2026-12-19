@@ -10,7 +10,7 @@ import { createTunnel, onWall } from './tunnel.js';
 import { createEffects } from './effects.js';
 import { createProps } from './props.js';
 import { createPlayer } from './player.js';
-import { strikeState, BLAST_HIT } from './fightMoves.js';
+import { strikeState, BLAST_HIT, RUSH_TIME } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
 import { createSpears } from './spears.js';
@@ -54,7 +54,8 @@ let state = fresh(),
   freeze = 0, // short pause on a heavy hit
   muted = false,
   showFps = options.has('fps');
-const target = new T.Vector3();
+const target = new T.Vector3(), // the boss's chest
+  contact = new T.Vector3(); // where the running hit lands
 
 // The rules call this when something happens. It plays the sound and the effect.
 function event(id, beat) {
@@ -66,12 +67,12 @@ function event(id, beat) {
   if (id === 'hit') {
     // beat 0: spear, 1 to 3: kicks, 4: the last and heaviest hit, 5: a quick punch.
     const heavy = beat === 4, punch = beat === 5;
-    effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, [16, 40, 40, 34, 70, 12][beat], [9, 12, 12, 11, 17, 8][beat], 0.1, speed);
-    if (!beat) effects.flash(target.x + Math.random() - 0.5, target.y + Math.random() - 0.5, target.z + 0.8, 1.3);
-    if (beat === 1 || beat === 2) effects.ring(target.x, target.y, target.z, isSuper(state) ? 0x7a5a26 : 0x6a3020, 2, false);
+    effects.burst(contact.x, contact.y, contact.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, [16, 40, 40, 34, 70, 12][beat], [9, 12, 12, 11, 17, 8][beat], 0.1, speed);
+    if (!beat) effects.flash(contact.x + Math.random() - 0.5, contact.y + Math.random() - 0.5, contact.z + 0.8, 1.3);
+    if (beat === 1 || beat === 2) effects.ring(contact.x, contact.y, contact.z, isSuper(state) ? 0x7a5a26 : 0x6a3020, 2, false);
     if (beat) {
-      effects.flash(target.x, target.y, target.z + 0.9, heavy ? 3 : punch ? 0.8 : 1.8);
-      effects.slash(target.x, target.y, target.z + 0.5, heavy ? 2.6 : punch ? 0.9 : 1.7, isSuper(state) ? 0xffcf5a : 0xff5a3a, view.camera);
+      effects.flash(contact.x, contact.y, contact.z + 0.9, heavy ? 3 : punch ? 0.8 : 1.8);
+      effects.slash(contact.x, contact.y, contact.z + 0.5, heavy ? 2.6 : punch ? 0.9 : 1.7, isSuper(state) ? 0xffcf5a : 0xff5a3a, view.camera);
     }
     freeze = heavy ? 0.13 : punch ? 0.018 : beat ? 0.075 : 0; // Stopping for a few frames makes the hit feel heavy.
     view.shake(heavy ? 1.1 : punch ? 0.3 : beat ? 0.7 : 0.28);
@@ -86,7 +87,7 @@ function event(id, beat) {
       effects.crack(target.x, target.z - 2.2);
     }
   } else if (id === 'blast') {
-    effects.burst(x, floor + 2, z - 2, 0xffd060, 120, 26, 0.18, speed);
+    effects.burst(target.x, target.y + 0.5, target.z + 1, 0xd8ff7a, 120, 26, 0.18, speed);
     view.shake(1.6);
     freeze = 0.08;
   } else if (id === 'hurt') {
@@ -169,10 +170,14 @@ function autoPlay() {
 function draw(dt) {
   const p = state,
     inMenu = mode === 'menu';
-  updateMood(inMenu ? 'run' : stageId(p), dt);
   const hit = p.boss && !inMenu ? strikeState(p) : null;
+  // The last part of the punch rush goes through three other places, one per big hit.
+  const away = hit?.kind === 'rush' && hit.time > 0.2 && hit.time < hit.end - 0.15;
+  if (away) updateMood(hit.beat < 6 ? 'storm' : hit.beat === 6 || hit.since < 0 ? 'valley' : 'desert', dt, 16);
+  else updateMood(inMenu ? 'run' : stageId(p), dt, hit?.kind === 'rush' || p.real - p.rush < RUSH_TIME + 0.6 ? 12 : 1.5);
   const boss = bosses.update(p, clock, hit);
   target.copy(boss.chest);
+  contact.copy(hit ? boss.before : boss.chest);
   const moving = !inMenu && !(mode !== 'play' && state.result === 'win' && finish > 2.6);
   const info = player.update(p, clock, dt, boss, moving, hit);
   if (inMenu) info.actor.root.rotation.y = -0.31 + 0.12 * Math.sin(clock * 0.8);
@@ -180,15 +185,15 @@ function draw(dt) {
   spears(p, clock, target);
   drawMarker(p);
   effects.update(dt, 0);
-  view.update(p, clock, dt, hit, boss, mode, finish);
+  view.update(p, clock, dt, hit, boss, mode, finish, info.head);
   lighting(view.camera, p, clock, info.heat, info.golden);
   const inside = tunnel(p, clock, info.body, info.heat, info.golden);
-  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat, inside);
+  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat, inside, away);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
   // The world goes dark while he gathers the Chaos Blast.
   const gather = (p.real - p.blast) / BLAST_HIT;
   const dark = gather > 0 && gather < 1 ? Math.min(1, gather * 3) : 0;
-  present(scene, view.camera, clock, inMenu ? 0 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4, dark);
+  present(scene, view.camera, clock, inMenu ? 0 : hit?.dash > 0.02 && hit.since < 0.25 ? 1 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4, dark);
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);
   hud(p, mode, { muted, fps: showFps ? fps : 0 });
 }

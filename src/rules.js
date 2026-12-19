@@ -63,7 +63,9 @@ export const inBlast = (p) => p.real - p.blast < BLAST_TIME;
 export const level = (p) => (isSuper(p) ? 4 : p.chaos >= 67 ? 3 : p.chaos >= 34 ? 2 : 1);
 
 // A dash protects for a moment, but not again until 0.6 seconds have passed.
-export const isGuarded = (p) => p.real - p.guard < DASH.guard;
+// Super Shadow's barrel roll protects him until he is upright again.
+export const ROLL = 0.45;
+export const isGuarded = (p) => p.real - p.guard < (isSuper(p) ? ROLL : DASH.guard);
 
 export function say(p, text) {
   p.notice = text;
@@ -314,8 +316,9 @@ export function command(p, key, fx) {
       if (stageId(p) === 'escape' || p.real - p.superAt < 1.2) return;
       p.blast = p.real;
       p.blastDone = false;
+      p.side = p.boss && p.boss.x > 0 ? 1 : -1;
       p.attack = p.homing = null;
-      fx('surge');
+      fx('warp');
     } else if (p.boss?.superUsed) say(p, 'ONCE PER FIGHT');
     else if (p.chaos >= 100) {
       if (p.boss) p.boss.superUsed = true;
@@ -333,7 +336,7 @@ export function tick(p, keys, dt, fx) {
   if (p.result) return;
   p.real += dt;
   const combo = inCombo(p);
-  const frozen = (combo && p.real - p.combo < COMBO_BEATS[2]) || (inBlast(p) && p.real - p.blast < BLAST_HIT);
+  const frozen = (combo && p.real - p.combo < COMBO_TIME - 0.15) || (inBlast(p) && p.real - p.blast < BLAST_HIT);
   const world = dt * (frozen ? 0.06 : inRush(p) ? 0.3 : isSlow(p) ? 0.18 : p.outro > 1.4 ? 0.35 : 1);
   p.time += world;
   p.stageAge += world;
@@ -396,7 +399,7 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
   p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
   p.s += p.speed * world;
-  p.skate += dt * (world / dt) ** 0.5 * cadence(p);
+  p.skate += dt * (world / dt) ** 0.5 * cadence(p) * (1 + 0.3 * Math.abs(p.turn)); // Steering takes quicker steps.
 }
 
 function collectRings(p, fx) {
@@ -533,7 +536,7 @@ function fight(p, dt, world, combo, fx) {
     p.x = p.endX;
     b.x = p.endX;
     RUSH_HITS.forEach((hit, i) => {
-      if (now - dt < hit && now >= hit) damage(p, RUSH_DAMAGE[i], fx, i < 6 ? 5 : 4);
+      if (now - dt < hit && now >= hit) damage(p, RUSH_DAMAGE[i], fx, [5, 5, 5, 5, 5, 5, 3, 4][i]);
     });
     b.rest = Math.max(b.rest, 0.8);
     return;
@@ -590,11 +593,13 @@ function endAttack(p, fx) {
 }
 
 function releaseBlast(p, dt, fx) {
-  if (p.blastDone || p.real - p.blast < BLAST_HIT) return;
+  // The recording rises for 0.72 seconds before its boom.
+  const start = BLAST_HIT - 0.72,
+    now = p.real - p.blast;
+  if (now - dt < start && now >= start) fx('gather');
+  if (p.blastDone || now < BLAST_HIT) return;
   p.blastDone = true;
-  p.superLeft = 0;
-  p.superEnd = p.real;
-  p.chaos = 34;
+  p.superLeft = 0.01; // The form ends together with the move.
   for (const o of p.objects) if (!o.gone && !['pad', 'capsule'].includes(o.type) && o.s > p.s && o.s < p.s + 90) smash(p, o, () => {});
   fx('blast');
   if (p.boss) damage(p, BLAST_DAMAGE, fx, 4);

@@ -271,14 +271,14 @@ export async function loadShadow(reference = null) {
       head,
       limbs,
     });
-    if (state.discharge >= 0 && state.discharge < 0.62 && !kick) {
-      const spread = THREE.MathUtils.smoothstep(state.discharge, 0.13, 0.25);
-      for (const limb of limbs) {
-        limb.arm(0.7 - spread * 0.9, 0, limb.side * (0.22 + spread * 1.25));
-        limb.elbow(-1.05 * (1 - spread), 0, 0);
-      }
+    // Spear throw: the right arm swings from behind his back across his chest.
+    if (state.throwing < 1 && !kick) {
+      const swing = THREE.MathUtils.smoothstep(state.throwing, 0.1, 0.5), back = 1 - THREE.MathUtils.smoothstep(state.throwing, 0.65, 1);
+      limbs[0].arm(0.8 - 2.5 * swing * back, 0, -1.3 + 1.6 * swing);
+      limbs[0].elbow(-0.9 + 0.75 * swing, 0, 0);
     }
     if (kick) clips.sample(state.clip || 'kick', progress, state.hold);
+    else if (state.blast) clips.sample('Chaos Blast', state.blast.u, state.blast.hold);
     else if (state.flying > 0.01) clips.sample('Flying', 0.01 + ((t * 0.38) % 0.98), state.flying);
     else if (state.hurtUntil > t) clips.sample('hit', (t - state.hurtUntil + 1.65) / 0.46);
     // Find the lowest sole marker after posing and keep it level with the track.
@@ -305,11 +305,11 @@ export async function loadShadow(reference = null) {
     restAngles,
     bone: joint,
     // Eyes turn from natural to burning red with the chaos level.
-    setHeat(heat, golden) {
+    setHeat(heat, golden, rage = 0) {
       const edge = THREE.MathUtils.smoothstep(heat, 0.2, 1);
       burn.value.setHex(golden ? 0xffc860 : 0xff5838).multiplyScalar(edge * (golden ? 0.5 : 1.3));
       const k = THREE.MathUtils.smoothstep(heat, 0.4, 1);
-      for (const eye of eyes) eye.emissive.setRGB(0.46 + 1.5 * k, 0.38 + 0.1 * k, 0.32);
+      for (const eye of eyes) eye.emissive.setRGB(0.46 + 1.5 * k + 3.5 * rage, 0.38 + 0.1 * k, 0.32);
     },
     hands: [joint('Hand_R'), joint('Hand_L')],
     skates: true,

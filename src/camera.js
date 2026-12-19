@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { level, inBlast, stageId } from './rules.js';
 import { onWall } from './tunnel.js';
-import { cameraShot, BLAST_HIT } from './fightMoves.js';
+import { cameraShot, BLAST_HIT, BLAST_TIME } from './fightMoves.js';
 const { smoothstep: smooth, lerp, clamp } = T.MathUtils;
 
 export function createCamera() {
@@ -26,7 +26,7 @@ export function createCamera() {
       orbit.yaw = orbit.pitch = x = roll = shake = 0;
       fov = 55;
     },
-    update(p, t, dt, hit, boss, mode, finish) {
+    update(p, t, dt, hit, boss, mode, finish, head) {
       const target = boss.chest;
       const z = -p.s,
         ease = (rate) => 1 - Math.exp(-rate * dt),
@@ -80,13 +80,24 @@ export function createCamera() {
       if (inBlast(p)) {
         const time = p.real - p.blast;
         if (time < BLAST_HIT) {
-          const k = smooth(time, 0, 0.04); // A quick cut, so the camera never passes through him.
-          blendEye(k, p.x - 2.4 + time, 0.9, z - 4.4 + 0.9 * time);
-          blendLook(k, p.x, 2.2 + 0.6 * k, z);
+          const s = head.x > 0 ? -1 : 1; // Look from the middle of the road.
+          if (time < 0.95) {
+            // From the side: Shadow curls in right in front of the boss.
+            const k = smooth(time, 0.08, 0.14);
+            blendEye(k, head.x + s * 4.3, head.y - 0.2, head.z + 1.7 - 0.9 * time);
+            blendLook(k, head.x - s * 0.2, head.y - 0.2, head.z - 0.9);
+            zoom = lerp(fov, 46, k);
+          } else {
+            // Close-up of his eyes.
+            const u = time - 0.95;
+            eye.set(head.x + s * 0.35, head.y + 0.3, head.z - 1.6 + 0.35 * u);
+            look.set(head.x, head.y + 0.2, head.z);
+            zoom = 38 - 8 * u;
+          }
         } else {
-          const k = 1 - smooth(time, 1.55, 1.9);
-          blendEye(k, p.x * 0.6 + 5, 4.6, z + 12);
-          blendLook(k, p.x * 0.6, 2.6, z - 5);
+          const k = 1 - smooth(time, BLAST_TIME - 0.35, BLAST_TIME);
+          blendEye(k, p.x * 0.6 + 4.5, 3.6, z + 9);
+          blendLook(k, target.x, 2.6, z - 5);
           zoom = lerp(fov, 62, k);
         }
       }
@@ -94,7 +105,7 @@ export function createCamera() {
       if (stageId(p) === 'flood' && p.stageAge < 2.3 && !p.homing) {
         const k = smooth(p.stageAge, 0, 0.35) * (1 - smooth(p.stageAge, 1.75, 2.3));
         blendEye(k, p.x - 1.9 + 0.9 * p.stageAge, 0.62, z - 4.6);
-        blendLook(k, p.x + 0.5, 1.15, z);
+        blendLook(k, p.x + 0.5, 0.62, z);
         zoom = lerp(zoom, 46, k);
       }
       // Homing attack: keep the boss in the picture.

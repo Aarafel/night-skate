@@ -53,6 +53,7 @@ export function skate({
         : 0.18 + 0.025 * breathe;
   const twist = THREE.MathUtils.degToRad(motion.twist);
   const brake = Math.sin((Math.PI * (state.brake || 0)) / 0.26);
+  const low = skating ? (state.water ? 1 : 0.6) : 0; // On water he goes deeper.
   const bank = skating ? (motion.bank + 0.1) * turn - 0.14 * roll : 0;
   const sway = skating ? motion.sway * roll : 0;
   pivot.position.x += (sway - pivot.position.x) * blend;
@@ -93,8 +94,10 @@ export function skate({
         : -0.55 * knee + s * 0.105;
     const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive : 0.12;
     {
-      l.thigh(thigh - flex * 0.54, 0.13 * turn, s * spread - 0.12 * turn);
-      l.knee(knee + flex, 0, 0);
+      // Steering: he sinks over the inside leg and pushes sideways with the long outside leg.
+      const outside = Math.max(0, s * turn) * low, inside = Math.max(0, -s * turn) * low;
+      l.thigh(thigh - flex * 0.54 - 0.5 * inside, 0.13 * turn, s * (spread + 0.75 * outside) - 0.12 * turn);
+      l.knee((knee + flex) * (1 - 0.55 * outside) + 0.75 * inside, 0, 0);
       // The supporting sole stays level. The raised sole faces the chase camera.
       l.ankle(
         air ? -0.2 : -(thigh + knee + 0.46 * flex) + 1.66 * push + 0.61 * drive,

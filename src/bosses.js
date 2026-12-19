@@ -119,6 +119,7 @@ export async function createBosses(scene, effects) {
   const aim = new T.Vector3(),
     eye = new T.Vector3(),
     target = new T.Vector3(), // the boss's chest now
+    chest = new T.Vector3(0, 1.35, 0), // from his feet to his chest
     before = new T.Vector3(), // the chest before the current hit threw him
     result = { chest: target, before };
 
@@ -312,7 +313,9 @@ export async function createBosses(scene, effects) {
     rivalTrail.update(rival, t, hit || blown || falling || move.hidden ? 0 : rolling ? 1 : 0.6, false);
     if (!hit) return;
     const old = bossKnock(hit, p.side, beforeHit(hit));
-    before.set(x + old.x, old.y + 1.35, z - gap + old.z);
+    // Measure where his chest really is until the hit lands, so the fist or foot meets his body.
+    if (hit.since < 0) chest.lerp(rival.chest.getWorldPosition(eye).sub(rival.root.position), hit.beat ? 0.35 : 1);
+    before.set(x + old.x, old.y, z - gap + old.z).add(chest);
   }
   function poseDoom(p, a, t, hit, falling) {
     const b = p.boss,

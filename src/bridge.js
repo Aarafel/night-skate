@@ -276,8 +276,9 @@ export function bridge(scene) {
   scene.add(road);
   let last = -1;
   // `inside`: deep in the tunnel the city and the mirror are hidden, so do not draw them.
-  return (renderer, camera, t, body, hot, s, heat, inside) => {
-    city.visible = copy.visible = road.visible = !inside;
+  return (renderer, camera, t, body, hot, s, heat, inside, away) => {
+    road.visible = !inside;
+    city.visible = copy.visible = !inside && !away; // `away`: the punch rush leaves the city.
     if (inside) return;
     const lap = Math.floor((s - 60) / PERIOD);
     city.position.z = -lap * PERIOD;

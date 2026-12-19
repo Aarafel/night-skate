@@ -110,6 +110,7 @@ export function sound(id, beat = 0) {
     lastRing = t;
   }
   if (id === 'hit' && beat) thump(t, beat);
+  if (id === 'blast') return thump(t, 4); // The recording is already running, see 'gather'.
   if (['launch', 'explosion', 'impact', 'wave', 'defeat', 'slam'].includes(id)) {
     const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9, slam: 0.9 }[id] || 0.88;
     const src = context.createBufferSource(),
