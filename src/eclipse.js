@@ -23,7 +23,7 @@ export async function eclipse(scene) {
       n.frustumCulled = false;
       n.material.roughness = 0.53;
       n.material.emissive.setHex(0x2a1038);
-      outline(n.material, 'vec3(1.,.35,1.)', 2.2, 1.7);
+      outline(n.material, 'vec3(1.,.35,1.)', 2.4, 1.05);
       n.material.fog = false;
       skins.push(n.material);
     }
@@ -132,19 +132,20 @@ export async function eclipse(scene) {
         bone.quaternion.multiply(q.slerp(r, sample - frame));
       });
       applied = true;
-      bones.Head.rotateY((motion?.look || 0) * 0.82);
-      // Wind up the throwing shoulder, brace for a slam, or dip into a tackle.
-      if (attack) {
-        const kind = motion.kind;
-        const load = Math.sin(attack * Math.PI);
-        bones.Spine.rotateX((kind === 2 ? 0.68 : kind === 1 ? -0.48 : 0.08) * load);
-        bones.Spine.rotateZ(kind === 0 ? 0.42 * load : 0);
-        bones.UpperArm_L.rotateY((kind === 1 ? 1.1 : -0.82) * load);
-        bones.UpperArm_R.rotateY((kind === 1 ? -1.1 : -0.48) * load);
+      // He keeps skating forward and only glances back over his shoulder.
+      bones.Spine.rotateY((motion.look || 0) * 0.45);
+      bones.Head.rotateY((motion.look || 0) * 1.1);
+      // Wind up one arm for a throw, or lean away before a shoulder bump.
+      const load = Math.sin((attack || 0) * Math.PI);
+      if (motion.throwing) {
+        bones.UpperArm_L.rotateY(-1.3 * load);
+        bones.Spine.rotateZ(0.3 * load);
       }
+      bones.Spine.rotateZ(motion.tilt || 0);
     }
     // Plant the lowest toe in rig space. The course controller supplies the jump height.
     if (motion?.limp > 0.02) clips.sample('Blown Back', 0.12 + 0.6 * motion.limp, Math.min(1, motion.limp * 2));
+    else if (motion?.kick) clips.sample('Mma Kick', motion.kick, 1);
     else clips.sample('hit', reaction);
     root.updateMatrixWorld(true);
     let low = Infinity;
@@ -158,5 +159,5 @@ export async function eclipse(scene) {
   root.visible = false;
   // Turn white for a moment when he is hit.
   const flash = (k) => skins.forEach((m) => m.emissive.setRGB(0.16 + 1.3 * k, 0.06 + 1.1 * k, 0.22 + 1.2 * k));
-  return { root, pose, flash, chest: bones.Spine, neck: bones.Head };
+  return { root, pose, flash, bone: (id) => bones[id], chest: bones.Spine, neck: bones.Head };
 }

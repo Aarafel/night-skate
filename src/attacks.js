@@ -14,10 +14,25 @@ export const ATTACKS = {
   },
   // A low shockwave across the whole road.
   wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y < 0.66, { wave: true })] }),
-  // Eclipse tackles the lane the player was in.
-  rush(p, fast) {
-    const lane = p.x;
-    return { lane, strikes: [strike(fast ? 0.95 : 1.25, (q) => Math.abs(q.x - lane) < 1.55 && q.y < 0.8)] };
+  // Eclipse skates next to the player, then slams sideways into his lane.
+  bump(p, fast) {
+    const side = p.boss.x > p.x ? 1 : -1;
+    const strikes = [strike(1.15, null, { aim: 0.3, radius: 1.8, side: p.x + side * 4 > 9 || p.x + side * 4 < -9 ? -side : side })];
+    if (fast) strikes.push(strike(2.1, null, { aim: 0.3, radius: 1.8, side: -strikes[0].side }));
+    return { strikes, end: strikes.at(-1).at + 0.3 };
+  },
+  // He skates in front of the player and leaves a burning trail in that lane.
+  burn(p, fast) {
+    const strikes = [];
+    for (let i = 0; i < (fast ? 4 : 3); i++) strikes.push(strike(1.2 + i * 0.85, null, { aim: 0.7, radius: 1.5 }));
+    return { strikes, end: strikes.at(-1).at + 0.35 };
+  },
+  // He curls up and rolls at the player. A homing attack knocks him back.
+  spin: (p, fast) => ({ strikes: [strike(fast ? 1.35 : 1.6, null, { aim: 0.5, radius: 1.6 })], end: fast ? 1.55 : 1.8 }),
+  // Only when he is angry: he disappears, then kicks from the side.
+  teleport(p) {
+    const strikes = [0, 1].map((i) => strike(1.15 + i * 1.1, null, { aim: 0.42, radius: 1.8, side: i ? 1 : -1 }));
+    return { strikes, end: strikes[1].at + 0.35 };
   },
   // Spears thrown one after another at the player's current position.
   barrage(p, fast) {
@@ -57,7 +72,7 @@ export const ATTACKS = {
 };
 
 export const BOSSES = {
-  eclipse: { name: 'ECLIPSE', hp: 300, first: ['split', 'wave', 'rush'], one: ['split', 'wave', 'rush', 'barrage'], two: ['cross', 'rush', 'barrage', 'split'] },
+  eclipse: { name: 'ECLIPSE', hp: 300, first: ['bump', 'burn', 'spin', 'wave'], one: ['bump', 'burn', 'spin', 'wave', 'barrage', 'split'], two: ['teleport', 'bump', 'burn', 'spin', 'teleport', 'cross', 'barrage'] },
   doom: { name: 'BLACK DOOM', hp: 430, first: ['slam', 'laser', 'meteors'], one: ['slam', 'laser', 'meteors'], two: ['laser', 'meteors', 'slam', 'wave'] },
 };
 
@@ -65,6 +80,22 @@ export function startAttack(kind, p, fast) {
   const a = { kind, age: 0, clean: true, ...ATTACKS[kind](p, fast) };
   a.end ??= a.strikes.at(-1).at;
   return a;
+}
+
+// Where Eclipse wants to be during his attack: sideways position, distance in front
+// of the player, and how fast he moves there. `x` undefined means: stay near the player.
+export function rivalSpot(a, p) {
+  const s = a.strikes.find((q) => !q.done) || a.strikes.at(-1),
+    left = s.at - a.age,
+    aimed = s.x ?? p.x;
+  if (a.kind === 'bump') {
+    if (left > 0.16) return { x: aimed + s.side * (3.2 + 1.1 * clamp(1 - left, 0, 1)), gap: 0.5, rate: 8 };
+    return { x: aimed + s.side * (left > 0 ? 0.8 : 2.6), gap: 0.3, rate: left > 0 ? 24 : 7 };
+  }
+  if (a.kind === 'burn') return { x: aimed, gap: 6.5, rate: 10 };
+  if (a.kind === 'spin') return { x: aimed, gap: left > 0.5 ? 12 : -5 + 17 * clamp((left + 0.15) / 0.65, 0, 1), rate: left > 0.5 ? 6 : 40 };
+  if (a.kind === 'teleport') return s.x === undefined ? { gap: 5, rate: 5, hidden: left < 0.55 } : { x: aimed + s.side * 1.25, gap: 0.5, rate: 200, kick: clamp(0.44 - left * 0.6, 0.01, 0.99) };
+  return { gap: 9, rate: 4 };
 }
 
 // Where the laser touches the road, or null while it is off.

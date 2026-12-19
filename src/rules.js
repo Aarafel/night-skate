@@ -2,7 +2,7 @@
 // so rules.test.mjs can play the whole game without a browser.
 import { cadence } from './skating.js';
 import { KICK, CONTACT, COMBO_BEATS, COMBO_TIME, COMBO_DAMAGE, RUSH_HITS, RUSH_TIME, RUSH_DAMAGE, BLAST_HIT, BLAST_TIME, BLAST_DAMAGE } from './fightMoves.js';
-import { BOSSES, startAttack, stepAttack } from './attacks.js';
+import { BOSSES, startAttack, stepAttack, rivalSpot } from './attacks.js';
 import { ROAD, LANE, clamp, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
 import { extendRings, resetRings, PATTERN_BONUS } from './rings.js';
 
@@ -185,6 +185,8 @@ export function homingTarget(p) {
   const ahead = (o) => o.type === 'drone' && !o.gone && o.s - p.s > 0.5 && o.s - p.s < HOMING.reach;
   const drone = p.objects.filter(ahead).sort((a, b) => a.s - b.s)[0];
   if (drone) return drone;
+  // Eclipse can always be hit while he rolls at the player.
+  if (p.attack?.kind === 'spin') return p.boss;
   return p.boss && p.stageAge > 2.4 && p.time >= p.bossReady && p.chain < HOMING.bossHits ? p.boss : null;
 }
 function startHoming(p, fx) {
@@ -211,6 +213,11 @@ function moveHoming(p, world, fx) {
   p.vy = 9;
   p.hang = p.real + 0.4; // He hangs in the air for a moment, so the next target is in reach.
   if (!onBoss) return smash(p, h.target, fx);
+  if (p.attack?.kind === 'spin') {
+    damage(p, 12, fx, 4);
+    if (p.attack) endAttack(p, fx);
+    return say(p, 'KNOCKED BACK');
+  }
   if (p.chain >= HOMING.bossHits) p.bossReady = p.time + HOMING.bossRest;
   addChaos(p, 3);
   damage(p, HOMING.bossDamage, fx, 1);
@@ -450,8 +457,9 @@ function fight(p, dt, world, combo, fx) {
   }
   // Follow the player. Eclipse skates just ahead, Doom floats further away.
   const doom = b.id === 'doom';
-  const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -3.2 : 3.2), -7, 7);
-  b.gap += ((doom ? 21 : 6) - b.gap) * (1 - Math.exp(-2.6 * world));
+  const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -3.4 : 3.4), -7.5, 7.5);
+  const spot = !doom && p.attack ? rivalSpot(p.attack, p) : { gap: doom ? 21 : 4.5 + 1.3 * Math.sin(p.time * 0.8), rate: 2.6 };
+  b.gap += (spot.gap - b.gap) * (1 - Math.exp(-spot.rate * world));
 
   if (combo) {
     const before = p.real - dt - p.combo,
@@ -492,7 +500,7 @@ function fight(p, dt, world, combo, fx) {
     if (since - world < CONTACT * KICK && since >= CONTACT * KICK) addChaos(p, 8);
     return;
   }
-  b.x += (goal - b.x) * (1 - Math.exp(-2.8 * world));
+  b.x += ((spot.x ?? goal) - b.x) * (1 - Math.exp(-(spot.x === undefined ? 2.8 : spot.rate) * world));
 
   if (!p.attack) {
     b.rest -= world;
@@ -507,14 +515,24 @@ function fight(p, dt, world, combo, fx) {
   const a = p.attack;
   const over = stepAttack(a, p, world, (s, touched) => {
     if (s !== a) fx(s.wave ? 'wave' : 'impact');
-    if (!touched || isGuarded(p)) return;
+    if (!touched || isGuarded(p) || p.homing) return;
     a.clean = false;
     hurt(p, fx);
   });
-  if (!over || p.result) return;
+  // A flash warns where he comes back after a teleport.
+  for (const s of a.strikes)
+    if (a.kind === 'teleport' && s.x !== undefined && !s.seen) {
+      s.seen = true;
+      fx('snap');
+    }
+  if (over && !p.result) endAttack(p, fx);
+}
+function endAttack(p, fx) {
+  const a = p.attack,
+    b = p.boss;
   p.attack = null;
   p.attacks++;
-  b.rest = rage ? 1.15 : 1.6;
+  b.rest = b.hp <= b.max / 2 ? 1.15 : 1.6;
   if (!a.clean) return;
   // A clean dodge opens the guard and charges Chaos.
   p.dodges++;

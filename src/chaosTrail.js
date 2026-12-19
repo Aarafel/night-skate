@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const STEPS = 24; // Points along one stream.
 const SECONDS = 0.32; // How far back in time the end of a stream looks.
 
-export function createChaosTrail(scene, streams) {
+export function createChaosTrail(scene, streams, violet = 0) {
   // One texture row per stream, one column per moment: x, y and the offset in z.
   const data = new Float32Array(STEPS * streams.length * 4);
   const history = new THREE.DataTexture(data, STEPS, streams.length, THREE.RGBAFormat, THREE.FloatType);
@@ -26,7 +26,7 @@ export function createChaosTrail(scene, streams) {
 
   const uniforms = {
     history: { value: history }, bodyZ: { value: 0 }, clock: { value: 0 },
-    heat: { value: 0 }, golden: { value: 0 }, metres: { value: 1 },
+    heat: { value: 0 }, golden: { value: 0 }, violet: { value: violet }, metres: { value: 1 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -64,7 +64,7 @@ export function createChaosTrail(scene, streams) {
         gl_Position = projectionMatrix * eye;
       }`,
     fragmentShader: `
-      uniform float clock, heat, golden;
+      uniform float clock, heat, golden, violet;
       varying float age, across, seed, power, depth;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(41.7, 289.3))) * 43758.5); }
       float noise(vec2 p){
@@ -92,8 +92,10 @@ export function createChaosTrail(scene, streams) {
         vec3 color = mix(calmColor, hotColor, smoothstep(.35, .9, heat));
         vec3 gold = mix(vec3(1.5, 1.35, .95), vec3(1.15, .52, .07), smoothstep(0., .35, age));
         color = mix(color, gold, golden);
+        color = mix(color, mix(vec3(1.1, .6, 1.5), vec3(.4, .06, 1.1), smoothstep(0., .45, age)), violet);
 
         vec3 spark = mix(vec3(1.7, .75, .5), vec3(1.3, 1.45, 1.7), golden);
+        spark = mix(spark, vec3(1.1, .5, 1.7), violet);
         float threads = thread(1., 5.) + .7 * thread(5., 7.);
         vec3 light = color * body * .85 + spark * threads * .55;
         float fade = pow(max(0., 1. - age), 1.15) * smoothstep(1.2, 3.8, depth);
@@ -110,6 +112,7 @@ export function createChaosTrail(scene, streams) {
   let lastZ = 0;
   return {
     clear: () => (moments.length = 0),
+    hide: () => (mesh.visible = false),
     update(actor, t, heat, golden) {
       mesh.visible = heat > 0.02;
       if (!mesh.visible) return (moments.length = 0);

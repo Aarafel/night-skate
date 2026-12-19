@@ -33,8 +33,14 @@ function attackHint(a) {
   if (a.kind === 'laser') return laserX(a) === null ? 'LASER   GET READY TO JUMP' : 'SPACE   JUMP THE LASER';
   if (a.safe !== undefined) return 'SAFE LANE   ' + (a.safe < 0 ? '◄ LEFT' : a.safe > 0 ? 'RIGHT ►' : 'CENTER');
   if (a.kind === 'slam') return 'SLAM   ' + (a.side > 0 ? '◄ GO LEFT' : 'GO RIGHT ►');
-  if (a.kind === 'rush') return 'TACKLE   CHANGE LANE';
-  return a.kind === 'meteors' ? 'METEORS   KEEP MOVING' : 'SPEARS   KEEP MOVING';
+  return {
+    bump: 'SHOULDER BUMP   DASH AWAY',
+    burn: 'BURNING TRAIL   CHANGE LANE',
+    spin: 'SPACE  SPACE   HIT HIM BACK',
+    teleport: 'DASH WHEN HE FLASHES',
+    meteors: 'METEORS   KEEP MOVING',
+    barrage: 'SPEARS   KEEP MOVING',
+  }[a.kind];
 }
 // One short instruction for what is happening right now: [text, colour].
 function hint(p) {

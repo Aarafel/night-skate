@@ -17,7 +17,7 @@ export function robot(p, skill = 1, memo = {}) {
       const next = a.strikes.find((s) => !s.done);
       if (next?.wave) jump = next.at - a.age < 0.25;
       if (a.safe !== undefined && !next?.wave) x = a.safe;
-      if (a.kind === 'rush') x = a.lane > 0 ? a.lane - 3 : a.lane + 3;
+      if (a.kind === 'spin') jump = next && next.at - a.age < 0.7;
       if (next?.slam) x = -a.side * 4;
       if (next?.aim) x = next.x === undefined ? p.x : next.x > 0 ? next.x - 2.6 : next.x + 2.6;
       const beam = laserX(a);

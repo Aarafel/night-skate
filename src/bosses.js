@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { eclipse } from './eclipse.js';
 import { loadDoom } from './doom.js';
-import { laserX } from './attacks.js';
+import { laserX, rivalSpot } from './attacks.js';
+import { createChaosTrail } from './chaosTrail.js';
 import { bossKnock, COMBO_BEATS, BLAST_HIT, RUSH_HITS } from './fightMoves.js';
 const { smoothstep: smooth, lerp } = T.MathUtils;
 
@@ -67,9 +68,17 @@ function lavaMaterial() {
   });
 }
 
+// Where Eclipse's purple trail leaves his body.
+const RIVAL_STREAMS = [
+  { bone: 'Toe_L', width: 0.32, from: 0 }, { bone: 'Toe_R', width: 0.32, from: 0 },
+  { bone: 'Hand_L', width: 0.24, from: 0 }, { bone: 'Hand_R', width: 0.24, from: 0 },
+  { bone: 'Spine', width: 0.5, from: 0 }, { bone: 'Tail5', width: 0.3, from: 0 },
+];
+
 export async function createBosses(scene, effects) {
   const rival = await eclipse(scene),
     doom = await loadDoom(scene);
+  const rivalTrail = createChaosTrail(scene, RIVAL_STREAMS, 1);
   const add = (geometry, material) => {
     const m = new T.Mesh(geometry, material);
     m.visible = false;
@@ -101,7 +110,12 @@ export async function createBosses(scene, effects) {
     mark: add(new T.RingGeometry(1.15, 1.5, 40).rotateX(flat), basic(0xff4a1c, 0.95)),
     fill: add(new T.CircleGeometry(1.5, 40).rotateX(flat), basic(0xff2a10, 0.35)),
   }));
-  const everything = [zones, wave, waveFloor, pillar, beamCore, beamGlow, beamSpot, shots.map(Object.values)].flat(3);
+  // The ball he becomes in his spin attack.
+  const ball = add(new T.SphereGeometry(1.05, 28, 18), flameMaterial(0x8a1cff, 0xffb0ff));
+  // Two walls of fire for the burning trail, and the burning road between them.
+  const fires = [-1, 1].map(() => add(new T.PlaneGeometry(15, 1.5).rotateY(Math.PI / 2), flameMaterial(0x9010ff, 0xff9cff)));
+  const burning = add(new T.PlaneGeometry(1, 15).rotateX(flat), flameMaterial(0x7a10e0, 0xe060ff));
+  const everything = [zones, wave, ball, fires, burning, waveFloor, pillar, beamCore, beamGlow, beamSpot, shots.map(Object.values)].flat(3);
   const aim = new T.Vector3(),
     eye = new T.Vector3(),
     target = new T.Vector3(), // the boss's chest now
@@ -181,6 +195,28 @@ export async function createBosses(scene, effects) {
       shot.spear.lookAt(aim.set(s.x, 0.8, z + 2));
     }
   }
+  // The trail starts behind Eclipse and reaches the player when the strike lands.
+  function drawFire(p, a, t, z) {
+    const s = a.strikes.findLast((q) => q.x !== undefined);
+    if (!s) return;
+    const u = smooth(1 - (s.at - a.age) / s.aim, 0, 1),
+      after = smooth(a.age - s.at, 0.1, 0.35);
+    if (after >= 1) return;
+    const length = 15 * u,
+      back = z - p.boss.gap;
+    fires.forEach((m, i) => {
+      m.visible = true;
+      m.scale.set(1, 0.7 + 0.5 * u, Math.max(0.01, u));
+      m.position.set(s.x + (i ? 1.35 : -1.35), 0.8, back + length / 2);
+    });
+    burning.visible = true;
+    burning.scale.set(2.7, 1, Math.max(0.01, u));
+    burning.position.set(s.x, 0.11, back + length / 2);
+    for (const m of [...fires, burning]) {
+      m.material.uniforms.clock.value = t;
+      m.material.uniforms.power.value = (m === burning ? 0.5 : 1) * (1 - after);
+    }
+  }
   function drawAttack(p, a, t) {
     const z = -p.s,
       first = a.strikes[0];
@@ -192,11 +228,11 @@ export async function createBosses(scene, effects) {
         drawZone(1, 6.3, 6.8, charge, t, z);
       } else drawZone(0, -Math.sign(a.safe) * 3.45, 12.5, charge, t, z);
     }
-    if (a.kind === 'rush') drawZone(0, a.lane, 3.1, a.age / first.at, t, z);
+    if (a.kind === 'burn') drawFire(p, a, t, z);
     if (a.kind === 'slam') drawSlam(a, t, z);
     if (a.kind === 'laser') drawLaser(a, t, z);
     for (const s of a.strikes) if (s.wave) drawWave(s, a, z, p.boss.gap, t);
-    a.strikes.filter((s) => s.aim).forEach((s, i) => drawShot(s, i, a, p, t, z));
+    if (a.kind === 'barrage' || a.kind === 'meteors') a.strikes.forEach((s, i) => drawShot(s, i, a, p, t, z));
   }
 
   // The moment just before the current hit landed.
@@ -209,6 +245,23 @@ export async function createBosses(scene, effects) {
     const since = p.real - p.blast - BLAST_HIT;
     return since > 0.08 && since < 2.2 ? smooth(since, 0.08, 0.5) * (1 - smooth(since, 1.2, 2.2)) : 0;
   }
+  // How fast Eclipse moves sideways, from -1 to 1. He leans into it.
+  let lastX = 0, lastT = 0, sideways = 0;
+  function sideSpeed(p, x) {
+    if (p.real > lastT) {
+      const now = T.MathUtils.clamp((x - lastX) / (p.real - lastT) / 12, -1, 1);
+      sideways += (now - sideways) * 0.15;
+    }
+    lastX = x;
+    lastT = p.real;
+    return sideways;
+  }
+  // Shoulder bump: lean away first, then throw the shoulder in.
+  function lean(a) {
+    const s = a.strikes.find((q) => !q.done) || a.strikes.at(-1),
+      left = s.at - a.age;
+    return s.side * (0.35 * smooth(1 - left, 0.3, 0.8) - 1 * smooth(0.16 - left, 0, 0.14) * (1 - smooth(-left, 0.05, 0.3)));
+  }
   function poseEclipse(p, a, t, hit, falling) {
     const b = p.boss,
       z = -p.s;
@@ -216,35 +269,47 @@ export async function createBosses(scene, effects) {
     const first = a?.strikes[0],
       jumpWave = a?.strikes.find((s) => s.wave);
     const wind = a ? smooth(a.age, 0, first.at) : 0;
-    const rush = a?.kind === 'rush' ? smooth(a.age, first.at * 0.62, first.at) : 0;
+    const move = a && !hit ? rivalSpot(a, p) : {};
     const leap = jumpWave ? Math.sin(Math.PI * smooth(a.age, jumpWave.at - 1.25, jumpWave.at - 0.65)) : 0;
     const blown = blownAway(p);
     const knock = hit ? bossKnock(hit, p.side) : { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0 };
-    const gap = hit ? 1.8 : lerp(b.gap, -3, rush);
-    const x = hit ? p.endX : lerp(b.x, a?.lane ?? b.x, rush);
+    const gap = hit ? 1.8 : b.gap;
+    const x = hit ? p.endX : b.x;
     rival.root.position.set(
       x + knock.x,
       knock.y + 2 * leap + 5 * (1 - intro) * Math.abs(Math.sin(intro * 6)) + falling * 5 + 3 * blown,
       z - gap + knock.z - falling * 26 - 9 * blown,
     );
-    // He looks back at the player while he prepares an attack.
-    const look = a && !hit ? smooth(a.age, 0, 0.3) * (1 - rush) : 1 - intro;
+    // He faces forward like Shadow. Before an attack he glances over his shoulder.
+    const look = a && !hit ? smooth(a.age, 0, 0.25) * Math.sign(b.x - p.x || 1) : 0;
     rival.root.rotation.set(
       knock.pitch - falling * 9 - 1.5 * blown,
-      hit || blown ? 0 : Math.PI * (1 - 0.82 * look),
+      hit || blown ? 0 : move.kick ? (a.strikes.findLast((s) => s.x !== undefined).side > 0 ? -1.4 : 1.4) : Math.PI - 0.12 * sideSpeed(p, x),
       knock.roll + falling * 5,
     );
     rival.pose(t, p.speed, wind, hit || blown ? 1 : 0, hit ? smooth(p.real - p.hitReal, 0.02, 0.4) : 0, {
       limp: Math.max(knock.limp, blown),
-      look: 0,
+      look,
+      kick: move.kick,
+      throwing: a?.kind === 'barrage' || a?.safe !== undefined,
+      tilt: a?.kind === 'bump' && !hit ? lean(a) : 0,
       phase: p.skate + 0.21,
       body: { grounded: true, speed: p.speed },
-      steer: 0,
-      kind: a?.kind === 'rush' ? 2 : jumpWave ? 1 : 0,
+      steer: sideSpeed(p, x),
     });
     rival.flash(Math.exp(-(p.real - p.hitReal) * 16) * (hit?.kind === 'rush' ? 0.25 : 0.7));
     target.set(rival.root.position.x, rival.root.position.y + 1.35, rival.root.position.z);
     before.copy(target);
+    const rolling = a?.kind === 'spin' && !hit && a.age > 0.45;
+    rival.root.visible = !rolling && !move.hidden;
+    ball.visible = rolling;
+    if (rolling) {
+      ball.position.set(target.x, 1.05, target.z);
+      ball.rotation.set(-t * 26, 0, 0);
+      ball.material.uniforms.clock.value = t;
+    }
+    rival.root.updateMatrixWorld(true);
+    rivalTrail.update(rival, t, hit || blown || falling || move.hidden ? 0 : rolling ? 1 : 0.6, false);
     if (!hit) return;
     const old = bossKnock(hit, p.side, beforeHit(hit));
     before.set(x + old.x, old.y + 1.35, z - gap + old.z);
@@ -274,6 +339,7 @@ export async function createBosses(scene, effects) {
         a = p.attack;
       rival.root.visible = b?.id === 'eclipse';
       doom.root.visible = b?.id === 'doom';
+      if (b?.id !== 'eclipse') rivalTrail.clear(), rivalTrail.hide();
       if (!b) {
         target.set(p.x, 1, -p.s - 5);
         before.copy(target);
