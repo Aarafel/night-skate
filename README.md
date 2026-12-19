@@ -8,7 +8,7 @@ A 3D skating chase for CSC-317 Computer Graphics. Shadow skates across an endles
 
 You need a browser with WebGL2 (Chrome, Edge or Firefox) and one local web server. There is nothing to install or build for the game itself.
 
-- **Windows with uv:** double-click `Play.cmd`. The page opens by itself. `uv` may download Python 3.12 the first time.
+- **Windows with uv:** double-click `Play.cmd`. The game opens in its own window and uses the fast graphics card when the laptop has two. `uv` may download Python 3.12 the first time.
 - **Any computer with Python 3:** run `python serve.py` in this folder, then open http://127.0.0.1:8094
 
 Opening `index.html` directly does not work, because browsers block 3D models loaded from `file://`.
