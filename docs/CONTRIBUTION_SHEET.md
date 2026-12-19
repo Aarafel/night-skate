@@ -11,4 +11,4 @@ Write only what each person really did. The code exam is individual, so a wrong 
 | [Teammate] | [ID] | [FILL IN, or "No contribution"] | [ ]% | |
 | [Teammate] | [ID] | [FILL IN, or "No contribution"] | [ ]% | |
 
-**AI tools used:** Gemini, Codex and Claude, for writing and testing code and drafting the report.
+**AI tools used:** Claude, ChatGPT (Codex) and Gemini, for writing and testing code and drafting the report.

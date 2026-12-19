@@ -30,16 +30,19 @@ You have five health points. Every 100 rings you collect gives one back, and bea
 | Input | Action |
 | --- | --- |
 | A / D or arrows | Steer. Double-tap to dash exactly one lane (a barrel roll as Super Shadow) |
-| W / S | Faster / slower |
-| Space | Jump. Press again in the air for a homing attack on a drone or boss |
+| W / S | Faster / slower. As Super Shadow: fly up / down. Diving makes him faster |
+| Space | Jump. Press again in the air for a homing attack on a drone or boss. As Super Shadow outside a boss fight: boost |
 | V or left click | Chaos Spear, costs 5 rings. One to three bolts, depending on the chaos level. Super Shadow throws five at once, twice, then reloads for 3 seconds |
 | F | Teleport kick after a clean dodge. As Super Shadow: a charged punch throws the boss, then Shadow dashes after him for a second one |
 | X, then F | Chaos Control (slow time), then a three-kick combo |
 | E | Super Shadow when the bar is full, once per boss fight, 26 seconds. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
 | C | Camera: normal, high or close |
+| T | Skating style: Neon 1.0, Omega 1.1 or Alpha. Works at any moment |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
-| M, Esc, R, F3 | Music on or off (sounds stay), pause, restart, frame rate |
+| M, Esc, R, Q, F3 | Music on or off (sounds stay), pause, restart, main menu (when paused), frame rate |
+
+**Free run:** press F in the main menu. Two minutes through the same places without enemies. Super Shadow is ready at any time and Shadow cannot lose.
 
 Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?stage=3` (Black Doom) or `?stage=4` (Sunrise) to the address to start there. `?auto=1` lets a robot play.
 
@@ -56,7 +59,7 @@ Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?st
 | `src/bridge.js` | Endless bridge, city, wet road and mirror reflection |
 | `src/tunnel.js` | The round tunnel and the function that bends the floor |
 | `src/bloom.js` | Glow, light shafts and colour grading |
-| `src/player.js`, `shadow.js`, `skating.js`, `combat.js` | Shadow's model, skating and fighting |
+| `src/player.js`, `shadow.js`, `skating*.js`, `combat.js` | Shadow's model, skating and fighting |
 | `src/bosses.js`, `eclipse.js`, `doom.js` | The bosses and how their attacks look |
 | `src/chaosTrail.js`, `ghosts.js`, `energy.js`, `blast.js` | Chaos trail, dash copies, lightning on the body, Chaos Blast |
 | `src/spears.js`, `fist.js` | Lightning spears, energy around the charged fist |
@@ -84,6 +87,6 @@ A robot plays the whole game without graphics at different skill levels and fram
 - Teleport sound: a clip from [soundinstants.com](https://soundinstants.com/sound/shadow-teleportation-chaos-control). Chaos Blast sound: a clip uploaded by SkittishSaiko to the EaseUS soundboard. Both were shortened or made quieter. We do not own them.
 - Music and some sounds come from existing recordings and a [reference video](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s). We do not own them. They are here for a class project only.
 - Shadow, Eclipse and Black Doom are characters owned by SEGA. This is a non-commercial student project.
-- AI assistants (Gemini, Codex and Claude) were used to write and test code.
+- AI assistants (Claude, ChatGPT (Codex) and Gemini) were used to write and test code.
 
 The models were scaled, relit and animated in code. Their files are unchanged apart from their names.
