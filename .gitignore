@@ -1,0 +1,5 @@
+.env
+node_modules/
+*.blend*
+*.glb
+*.log

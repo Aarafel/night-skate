@@ -1,0 +1,154 @@
+import { stroke, joints } from './eclipseStroke.js';
+import { skate } from './skating.js';
+import { CONFIG } from './config.js';
+import { combat } from './combat.js';
+import * as T from 'three';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
+
+// Convert model-space animation offsets to each joint's local rest axes.
+export async function eclipse(scene) {
+  const root = new T.Group(),
+    model = (await new GLTFLoader().loadAsync('./eclipse.glb')).scene;
+  const pivot = new T.Group();
+  root.add(pivot);
+  pivot.add(model);
+  scene.add(root);
+  model.scale.multiplyScalar(0.066);
+  model.updateMatrixWorld(true);
+  const bones = {};
+  model.traverse((n) => {
+    if (n.isMesh) {
+      n.frustumCulled = false;
+      n.material.roughness = 0.53;
+      n.material.emissive.setHex(0x15091e);
+    }
+    if (n.isBone) bones[n.name.replace(/_\d+$/, '')] = n;
+  });
+  let blend = 1,
+    last = -1,
+    pace = 0,
+    turn = 0;
+  // Eclipse has horizontal upper arms. Align each segment to Shadow's
+  // resting direction before applying the shared model-space stroke.
+  function drive(id, correction = new T.Quaternion(), previous = new T.Quaternion()) {
+    const joint = bones[id],
+      rest = joint.quaternion.clone(),
+      parent = joint.parent.getWorldQuaternion(new T.Quaternion()),
+      inv = parent.clone().invert(),
+      angle = new T.Euler(0, 0, 0, 'ZXY'),
+      target = new T.Quaternion(),
+      undo = previous.clone().invert();
+    return (x, y, z) => {
+      target
+        .setFromEuler(angle.set(x, y, z))
+        .premultiply(undo)
+        .multiply(correction)
+        .premultiply(inv)
+        .multiply(parent)
+        .multiply(rest);
+      joint.quaternion.slerp(target, blend);
+    };
+  }
+  const limbs = ['L', 'R'].map((id, i) => {
+    const side = i ? -1 : 1;
+    const align = (x, y, z) =>
+      new T.Quaternion().setFromUnitVectors(
+        new T.Vector3(side, 0, -0.025).normalize(),
+        new T.Vector3(side * x, y, z).normalize(),
+      );
+    const upper = align(0.33, -0.9, -0.27),
+      lower = align(0.27, -0.96, 0.03);
+    return {
+      side,
+      thigh: drive('Thigh_' + id),
+      knee: drive('Calf_1_' + id),
+      ankle: drive('Foot_' + id),
+      arm: drive('UpperArm_' + id, upper),
+      elbow: drive('ForeArm_1_' + id, lower, upper),
+      wrist: drive('Hand_' + id),
+      fingers: [],
+    };
+  });
+  const spine = drive('Spine'),
+    head = drive('Head'),
+    tail = Array.from({ length: 9 }, (_, i) => drive('Tail' + (i + 1)));
+  const feet = ['Toe_L', 'Toe_R', 'Foot_L', 'Foot_R'].map((id) => bones[id]);
+  const clips = combat(root, new Map(Object.entries(bones)), true);
+  const tracks = joints.map((id) => bones[id]);
+  const bases = tracks.map((b) => b.quaternion.clone());
+  const q = new T.Quaternion(),
+    r = new T.Quaternion();
+  let applied = false;
+  function pose(t, speed, attack, recoil, reaction = 0, motion) {
+    clips.restore();
+    if (applied) tracks.forEach((b, i) => b.quaternion.copy(bases[i]));
+    applied = false;
+    const body = motion?.body;
+    const dt = t - last;
+    blend = last < 0 || dt < 0 ? 1 : 1 - Math.exp(-CONFIG.motion.blend * dt);
+    last = t;
+    const steer = motion?.steer || 0;
+    pace += (T.MathUtils.smoothstep(speed, 25, 52) - pace) * blend * 0.32;
+    turn += (steer - turn) * blend * 0.55;
+    const air = body && !body.grounded,
+      running = speed > 1;
+    const a = ((motion?.phase || 0) * Math.PI * 2) / CONFIG.motion.period;
+    skate({
+      t,
+      skateTime: motion?.phase || 0,
+      skating: running && !air,
+      air,
+      glide: false,
+      pace,
+      turn,
+      steer,
+      state: body || { speed },
+      land: 0,
+      progress: 1,
+      strike: 0,
+      kick: 0,
+      running,
+      blend,
+      pivot,
+      spine,
+      head,
+      limbs,
+    });
+    // Apply the Blender edge hold after the shared stroke, before sole placement.
+    if (running && !air && !recoil) {
+      const sample = ((a / (2 * Math.PI)) % 1) * (stroke.length - 1),
+        frame = Math.floor(sample);
+      tracks.forEach((bone, i) => {
+        bases[i].copy(bone.quaternion);
+        const left = stroke[frame][i],
+          right = stroke[frame + 1][i];
+        q.set(left[1], left[2], left[3], left[0]).normalize();
+        r.set(right[1], right[2], right[3], right[0]).normalize();
+        bone.quaternion.multiply(q.slerp(r, sample - frame));
+      });
+      applied = true;
+      bones.Head.rotateY((motion?.look || 0) * 0.82);
+      // Wind up the throwing shoulder, brace for a slam, or dip into a tackle.
+      if (attack) {
+        const kind = motion.kind;
+        const load = Math.sin(attack * Math.PI);
+        bones.Spine.rotateX((kind === 2 ? 0.68 : kind === 1 ? -0.48 : 0.08) * load);
+        bones.Spine.rotateZ(kind === 0 ? 0.42 * load : 0);
+        bones.UpperArm_L.rotateY((kind === 1 ? 1.1 : -0.82) * load);
+        bones.UpperArm_R.rotateY((kind === 1 ? -1.1 : -0.48) * load);
+      }
+    }
+    // Plant the lowest toe in rig space. The course controller supplies the jump height.
+    clips.sample('hit', reaction);
+    root.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const bone of feet)
+      low = Math.min(low, bone.matrixWorld.elements[13] - (bone.name.startsWith('Toe') ? 0.13 : 0.24));
+    pivot.position.y = root.matrixWorld.elements[13] - low;
+    tail.forEach((joint, i) =>
+      joint(0.021 * Math.cos(a * 0.5 - i), 0.074 * Math.sin(a * 0.32 - i * 0.4), 0),
+    );
+  }
+  root.visible = false;
+  return { root, pose, chest: bones.Spine, neck: bones.Head };
+}

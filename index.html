@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Night Skate | Breakaway
+  </title>
+  <style>
+    body {
+      margin: 0;
+      background: #030711;
+      color: white;
+      display: grid;
+      place-items: center;
+      height: 100dvh;
+      font: 18px system-ui;
+    }
+    canvas {
+      width: min(100vw, 177.777vh);
+      cursor: pointer;
+      touch-action: none;
+    }
+    #load {
+      position: absolute;
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <canvas
+    id="screen"
+    width="1920"
+    height="1080"
+    aria-label="Night Skate. Press Enter to start."
+  ></canvas>
+  <div id="load">Opening the bridge…</div>
+  <script>
+    if (location.protocol === 'file:')
+      document.querySelector('#load').textContent =
+        'Run Play.cmd first, then open http://127.0.0.1:8094';
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</html>
