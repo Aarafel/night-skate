@@ -5,16 +5,19 @@ const motion = CONFIG.motion;
 
 // How Shadow skates. Pairs are [at low speed, at full speed]. Angles are in radians.
 const style = {
-  rate: 1.14, gain: 0.14, // how quickly he steps, and how much speed adds to it
-  hold: 4.2, // how long he glides on one skate before he changes legs
-  lean: [0.26, 0.4], // how far he leans forward
-  dip: 0.72, // how deep he ducks when he changes legs
-  twist: 0.2, // how far hips and chest turn with each step
+  rate: 0.98, gain: 0.14, // how quickly he steps, and how much speed adds to it
+  hold: 3, // how long he glides on one skate before he changes legs
+  lean: [0.44, 0.68], // how far he leans forward
+  tilt: 0.22, // how far he leans sideways over the foot he stands on
+  dip: 0.5, // how deep he ducks when he changes legs
+  twist: 0.2, shoulders: 1.5, // how far the hips and the shoulders turn with each step
   sway: 0.55, // how far the body moves from side to side
-  knee: [0.16, 0.26], thigh: [-0.1, -0.18], // the leg he stands on
+  knee: [0.42, 0.5], thigh: [-0.3, -0.36], // the leg he stands on
   fold: [1.3, 1.3], behind: [0.8, 0.86], // the free leg folds up behind him
-  sweep: 0.75, // how far the free leg swings out before it folds
-  cross: 0.3, arms: 0.3, // feet at the change of legs, arms sweeping back with speed
+  sweep: 1, until: [0.5, 0.9], // first the free leg stretches out, and when that ends
+  stretch: 1.5, push: 0.62, side: 0.34, // how straight, how far back and how wide it stretches
+  forward: -1.35, backward: 0.6, // how far the arms swing
+  cross: 0.3, arms: 0.2, // feet at the change of legs, arms sweeping back with speed
 };
 export const bodyTwist = style.twist;
 
@@ -57,7 +60,7 @@ export function skate({
   const arms = skating ? stroke(phase - 0.18) * (1 - 0.48 * pace * style.arms) : 0;
   const transfer = 1 - stride * stride;
   const since = (((phase / Math.PI) % 1) + 1) % 1; // 0 right after changing legs, 1 before the next change
-  const sweep = skating ? style.sweep * (1 - THREE.MathUtils.smoothstep(since, 0.18, 0.5)) : 0;
+  const sweep = skating ? style.sweep * (1 - THREE.MathUtils.smoothstep(since, ...style.until)) : 0;
   const roll = skating ? Math.tanh(1.6 * Math.sin(phase - 0.09)) / 0.922 : 0;
   const glideSway = glide ? Math.sin(t * 5.2) : 0;
   const breathe = Math.sin(t * 2.7);
@@ -72,7 +75,8 @@ export function skate({
         : 0.18 + 0.025 * breathe;
   const twist = THREE.MathUtils.degToRad(motion.twist);
   const brake = Math.sin((Math.PI * (state.brake || 0)) / 0.26);
-  const bank = skating ? (motion.bank + 0.1) * turn - 0.14 * roll : 0;
+  const calm = 1 - 0.75 * Math.min(1, Math.abs(turn)); // less swinging while he steers, so he stays balanced
+  const bank = skating ? (motion.bank + 0.1) * turn - style.tilt * calm * roll : 0;
   const sway = skating ? style.sway * roll : 0;
   pivot.position.x += (sway - pivot.position.x) * blend;
   pivot.position.y = 0;
@@ -85,12 +89,12 @@ export function skate({
       0.34 * Math.sin(Math.PI * Math.min(1, progress / 0.26)) -
       0.35 * strike +
       (skating ? style.dip * transfer : 0),
-    -twist * style.twist * arms + (skating ? 0.32 * style.twist * Math.cos(phase) * transfer : 0),
+    -twist * style.shoulders * calm * arms + (skating ? 0.32 * style.twist * Math.cos(phase) * transfer : 0),
     bank * 0.65 + 0.04 * glideSway,
   );
   head(
     -0.12 - 0.76 * lean + (skating ? 0.17 * transfer : 0),
-    twist * style.twist * arms * 0.78 + 0.23 * style.twist * steer,
+    twist * style.shoulders * calm * arms * 0.78 + 0.23 * style.twist * steer,
     -0.65 * bank,
   );
   for (const l of limbs) {
@@ -104,14 +108,14 @@ export function skate({
     const knee = air
       ? 0.93
       : skating
-        ? at(style.knee) + motion.compression * transfer + at(style.fold) * push - 0.89 * drive - 0.95 * out
+        ? at(style.knee) + motion.compression * transfer + at(style.fold) * push - 0.89 * drive - style.stretch * out
         : motion.crouch + 0.03 * breathe;
     const thigh = air
       ? -0.48 + s * (0.38 + 0.12 * glideSway)
       : skating
-        ? at(style.thigh) - 0.58 * transfer + at(style.behind) * push - 0.04 * load + 0.52 * drive - 0.25 * out
+        ? at(style.thigh) - 0.58 * transfer + at(style.behind) * push - 0.04 * load + 0.52 * drive + style.push * out
         : -0.55 * knee + s * 0.105;
-    const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive + 0.7 * out : 0.12;
+    const spread = air ? 0.15 : skating ? 0.3 * push - 0.13 * load + 1.08 * drive + style.side * out : 0.12;
     {
       l.thigh(thigh - flex * 0.54, 0.13 * turn, s * spread - 0.12 * turn);
       l.knee(knee + flex, 0, 0);
@@ -129,8 +133,8 @@ export function skate({
       // One arm swings out wide for balance while the other crosses in front.
       // At high speed both arms sweep back, like a speed skater at full pace.
       const back = pace * style.arms;
-      const front = -0.95 + 0.75 * back;
-      const wide = 0.1 + 0.95 * back;
+      const front = style.forward + 0.75 * back;
+      const wide = style.backward + 0.95 * back;
       l.arm(
         THREE.MathUtils.lerp(front, wide, reach),
         -0.36 * s * reach,

@@ -128,7 +128,7 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 
 <h3>4.5 Animation</h3>
 <ul>
-  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed. He glides for a moment on one straight leg, ducks to change legs, and the free leg swings out before it folds up behind him. The whole style is one list of numbers, so it is easy to adjust.</li>
+  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed. He glides for a moment on one leg, ducks to change legs, and the free leg stretches out behind him before it folds. He leans forward with speed and a little over the foot he stands on. The whole style is one list of numbers, so it is easy to adjust.</li>
   <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed. At contact the code measures the position of the foot and moves Shadow so that it touches the boss.</li>
   <li><b>Eclipse</b> uses the same skating function as Shadow, so both glide in the same style.</li>
   <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>
@@ -190,7 +190,7 @@ wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, 
 <ul>
   <li>Three.js 0.169, MIT licence.</li>
   <li>Shadow and Super Shadow models by HiddenMatrixYT, Eclipse by DetexkiModels, Black Doom by Guilherme Navarro. All from Sketchfab, CC BY 4.0.</li>
-  <li>Kick, punch, flying and hit movements sampled from Adobe Mixamo.</li>
+  <li>Kick, punch, flying and hit movements sampled from Adobe Mixamo. The skating is our own code, studied from a skate cycle video by the animator A.08 (80.lv, 13 November 2025).</li>
   <li>Teleport sound from soundinstants.com. Chaos Blast sound from the EaseUS soundboard, uploaded by SkittishSaiko. The team does not own them.</li>
   <li>Music and some sounds come from existing recordings that the team does not own. They are used for this class project only.</li>
   <li>The characters belong to SEGA. This is a non-commercial student project.</li>

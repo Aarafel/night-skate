@@ -80,6 +80,7 @@ A robot plays the whole game without graphics at different skill levels and fram
 - [Eclipse the Darkling](https://sketchfab.com/3d-models/eclipse-the-darkling-dd3bc6f8ad0c4725864046c56f16cf85) by DetexkiModels, CC BY 4.0
 - [Black Doom](https://sketchfab.com/3d-models/black-doom-sonic-x-shadow-generations-febd19a132d44a438f311ef7a033dac2) by Guilherme Navarro, CC BY 4.0
 - Kick, punch, flying and hit movements sampled from Adobe Mixamo animations
+- Skating: our own code and numbers, studied from a skate cycle video by the animator A.08 (https://80.lv/articles/take-a-look-at-this-cool-skate-cycle-of-shadow-the-hedgehog)
 - Teleport sound: a clip from [soundinstants.com](https://soundinstants.com/sound/shadow-teleportation-chaos-control). Chaos Blast sound: a clip uploaded by SkittishSaiko to the EaseUS soundboard. Both were shortened or made quieter. We do not own them.
 - Music and some sounds come from existing recordings and a [reference video](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s). We do not own them. They are here for a class project only.
 - Shadow, Eclipse and Black Doom are characters owned by SEGA. This is a non-commercial student project.

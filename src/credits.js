@@ -8,6 +8,7 @@ const LINES = [
   ['3D MODELS', 26], ['Shadow and Super Shadow', 40], ['HiddenMatrixYT', 30], ['Eclipse', 40], ['DetexkiModels', 30],
   ['Black Doom', 40], ['Guilherme Navarro', 30], ['Sketchfab, CC BY 4.0', 26], [],
   ['FIGHT ANIMATIONS', 26], ['Adobe Mixamo', 48], [],
+  ['SKATING STUDIED FROM', 26], ['a skate cycle by A.08', 40], [],
   ['SOUND', 26], ['Teleport: soundinstants.com', 32], ['Chaos Blast: SkittishSaiko, EaseUS', 32], ['Music and other sounds belong to their owners', 30], [],
   ['CHARACTERS', 26], ['SEGA', 48], ['A student project, not for sale', 30], [], [],
   ['THANK YOU FOR PLAYING', 64],
