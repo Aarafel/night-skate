@@ -104,7 +104,7 @@ test('Super works once per boss fight and unlocks the punch rush', () => {
   const before = p.boss.hp;
   command(p, 'KeyF', quiet);
   steps(p, 410);
-  assert.equal(before - p.boss.hp, 70, 'six punches, an uppercut and the charged punch');
+  assert.equal(before - p.boss.hp, 70, 'two charged punches');
   p.superLeft = 0;
   p.chaos = 100;
   command(p, 'KeyE', quiet);

@@ -12,7 +12,7 @@ export function createCamera() {
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
     point = new T.Vector3();
-  let lastX = 0, x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
+  let lastX = 0, x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, close = 0, viewpoint = 0, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -21,7 +21,11 @@ export function createCamera() {
   return {
     camera,
     orbit,
-    toggle: () => (wantHigh = !wantHigh),
+    // The C key goes round three views: normal, high and close.
+    next() {
+      viewpoint = (viewpoint + 1) % 3;
+      return ['NORMAL', 'HIGH', 'CLOSE'][viewpoint];
+    },
     shake: (amount) => (shake = Math.max(shake, amount)),
     reset() {
       orbit.yaw = orbit.pitch = x = roll = shake = 0;
@@ -53,7 +57,8 @@ export function createCamera() {
       x += (p.x * lerp(0.82, 1, round) - x) * ease(8 + 4 * round);
       pull += (6.9 + speed * 0.2 + (doom ? 0.8 : 0) - pull) * ease(3);
       fov += (52 + speed * 3 + (p.real - p.dash < 0.2 ? 3 : 0) - fov) * ease(3.5);
-      high += (Number(wantHigh) - high) * ease(6);
+      high += (Number(viewpoint === 1) - high) * ease(6);
+      close += (Number(viewpoint === 2) - close) * ease(6);
       const stride = Math.cos((p.skate * Math.PI * 2) / 1.55);
       roll += (-0.055 * p.turn - 0.013 * stride - roll) * ease(6);
       shake *= Math.exp(-5 * dt);
@@ -61,10 +66,10 @@ export function createCamera() {
         orbit.yaw *= Math.exp(-4 * dt);
         orbit.pitch *= Math.exp(-4 * dt);
       }
-      const dist = pull + high * 1.6;
+      const dist = pull + high * 1.6 - close * 2.7;
       eye.set(
         x + dist * Math.sin(orbit.yaw),
-        3.15 + high * 1.5 + orbit.pitch + p.y * 0.4,
+        3.15 + high * 1.5 - close * 1.15 + orbit.pitch + p.y * 0.4,
         z + dist * Math.cos(orbit.yaw),
       );
       look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.45) + p.y * 0.4, z - 3);
@@ -76,7 +81,7 @@ export function createCamera() {
         blendLook(k, lerp(p.x, target.x, 0.6), doom ? 5 : 1.7, z - 9);
       }
       // Fight moves: every hit has its own shot. The picture cuts between them.
-      let zoom = fov;
+      let zoom = fov + 8 * close; // A wider lens, so the road ahead stays visible.
       if (hit) {
         const k = smooth(hit.time, 0.04, 0.14) * (1 - smooth(hit.time, hit.end - 0.22, hit.end));
         const shot = cameraShot(hit, p.side, doom);
@@ -84,7 +89,7 @@ export function createCamera() {
         const at = boss.before;
         blendEye(k, at.x + ex, at.y + ey, at.z + ez);
         blendLook(k, at.x + lx, at.y + ly, at.z + lz);
-        zoom = lerp(fov, shot.fov, k);
+        zoom = lerp(zoom, shot.fov, k);
       }
       // Chaos Blast: look up at Shadow while he gathers power, then cut far back.
       if (inBlast(p)) {
@@ -96,7 +101,7 @@ export function createCamera() {
             const k = smooth(time, 0.08, 0.14);
             blendEye(k, head.x + s * 4.3, head.y - 0.2, head.z + 1.7 - 0.9 * time);
             blendLook(k, head.x - s * 0.2, head.y - 0.2, head.z - 0.9);
-            zoom = lerp(fov, 46, k);
+            zoom = lerp(zoom, 46, k);
           } else {
             // Close-up of his eyes.
             const u = time - 0.95;
@@ -108,7 +113,7 @@ export function createCamera() {
           const k = 1 - smooth(time, BLAST_TIME - 0.35, BLAST_TIME);
           blendEye(k, p.x * 0.6 + 4.5, 3.6, z + 9);
           blendLook(k, target.x, 2.6, z - 5);
-          zoom = lerp(fov, 62, k);
+          zoom = lerp(zoom, 62, k);
         }
       }
       // The flood stage opens with a look at Shadow from the front, low over the water.

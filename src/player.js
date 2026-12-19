@@ -99,14 +99,14 @@ export async function createPlayer(scene) {
       actor.root.position.copy(spot);
       // Carving: the whole body turns into each stride, like a speed skater.
       const stride = Math.sin((p.skate * Math.PI * 2) / 1.55);
-      const carve = p.y === 0 && moving && !hit ? 0.2 * stride : 0;
+      const carve = p.y === 0 && moving && !hit ? 0.2 * stride * (1 - 0.8 * Math.abs(p.turn)) : 0;
       // Kicks: the hips wind up away from the boss and whip back, so he faces him on contact.
       const whip = hit && hit.kind !== 'rush' ? p.side * 0.6 * smooth(hit.since, -0.4, -0.14) * (1 - smooth(hit.since, -0.1, 0)) : 0;
       // Super Shadow flies. He rises while he gathers the Chaos Blast.
       const rising = blasting ? smooth(charging, 0.1, 1.3) * (1 - smooth(charging, BLAST_TIME - 0.5, BLAST_TIME - 0.1)) : 0;
       flying += ((golden && !hit && !blasting && p.y < 0.4 ? 1 : 0) - flying) * (1 - Math.exp(-9 * dt));
       actor.root.position.y += (near ? 1 : 2.1) * rising + flying * (0.12 + 0.1 * Math.sin(t * 2.3));
-      actor.root.rotation.set(0.05 * Math.sin(t * 1.7) * flying, Math.PI - 0.34 * p.turn + carve * (1 - flying) + turn + whip, p.turn * (0.65 * flying + (p.y === 0 && !hit ? 0.2 * (1 - flying) : 0)));
+      actor.root.rotation.set(0.05 * Math.sin(t * 1.7) * flying, Math.PI - 0.34 * p.turn + carve * (1 - flying) + turn + whip, p.turn * (0.65 * flying + (p.y === 0 && !hit ? 0.17 * (1 - flying) : 0)));
       // Barrel roll: one full turn around the middle of his body.
       const rolling = (p.real - p.dash) / ROLL;
       if (golden && rolling < 1 && !hit && !blasting) {

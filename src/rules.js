@@ -287,7 +287,7 @@ export function command(p, key, fx) {
       p.comboHits = 0;
       p.attack = null;
     } else if (isSuper(p)) {
-      // Super Shadow breaks the guard by himself, with a rush of punches.
+      // Super Shadow breaks the guard by himself, with two charged punches.
       if (p.real - p.rush < RUSH_TIME + 0.9) return;
       p.rush = p.real;
       p.attack = null;
@@ -541,7 +541,7 @@ function fight(p, dt, world, combo, fx) {
     p.x = p.endX;
     b.x = p.endX;
     RUSH_HITS.forEach((hit, i) => {
-      if (now - dt < hit && now >= hit) damage(p, RUSH_DAMAGE[i], fx, [5, 5, 5, 5, 5, 5, 3, 4][i]);
+      if (now - dt < hit && now >= hit) damage(p, RUSH_DAMAGE[i], fx, 3 + i);
     });
     b.rest = Math.max(b.rest, 0.8);
     return;

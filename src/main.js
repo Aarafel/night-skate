@@ -10,7 +10,7 @@ import { createTunnel, onWall } from './tunnel.js';
 import { createEffects } from './effects.js';
 import { createProps } from './props.js';
 import { createPlayer } from './player.js';
-import { strikeState, BLAST_HIT, RUSH_TIME } from './fightMoves.js';
+import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
 import { createSpears } from './spears.js';
@@ -174,10 +174,7 @@ function draw(dt) {
   const p = state,
     inMenu = mode === 'menu';
   const hit = p.boss && !inMenu ? strikeState(p) : null;
-  // The last part of the punch rush goes through three other places, one per big hit.
-  const away = hit?.kind === 'rush' && hit.time > 0.2 && hit.time < hit.end - 0.15;
-  if (away) updateMood(hit.beat < 6 ? 'storm' : hit.beat === 6 || hit.since < 0 ? 'valley' : 'desert', dt, 16);
-  else updateMood(inMenu ? 'run' : stageId(p), dt, hit?.kind === 'rush' || p.real - p.rush < RUSH_TIME + 0.6 ? 12 : 1.5);
+  updateMood(inMenu ? 'run' : stageId(p), dt);
   const boss = bosses.update(p, clock, hit);
   target.copy(boss.chest);
   contact.copy(hit ? boss.before : boss.chest);
@@ -191,7 +188,7 @@ function draw(dt) {
   view.update(p, clock, dt, hit, boss, mode, finish, info.head);
   lighting(view.camera, p, clock, info.heat, info.golden);
   const inside = tunnel(p, clock, info.body, info.heat, info.golden);
-  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat, inside, away);
+  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat, inside);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
   // The world goes dark while he gathers the Chaos Blast.
   const gather = (p.real - p.blast) / BLAST_HIT;
@@ -252,7 +249,7 @@ window.onkeydown = (e) => {
   else if (k === 'Escape') mode === 'paused' ? play() : stop();
   else if (k === 'KeyM') muted = mute();
   else if (k === 'F3') showFps = !showFps;
-  else if (k === 'KeyC') view.toggle();
+  else if (k === 'KeyC') say(state, 'CAMERA   ' + view.next());
   else if (k === 'KeyL') say(state, nextPart());
   else if (k === 'KeyR' && mode !== 'menu' && mode !== 'finish') {
     mode = 'menu';

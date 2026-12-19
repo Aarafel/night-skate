@@ -91,7 +91,7 @@ float specular = pow(max(dot(R, V), 0.), shininess);  // bounce meets the eye</p
 
 <h3>4.2 Camera and transformations</h3>
 <p>Every point goes through three matrices: <b>model</b> (place the object in the world), <b>view</b> (move the world in front of the camera) and <b>projection</b> (make distant things smaller). In the hand-written shaders this is visible as <code>projectionMatrix * viewMatrix * modelMatrix * position</code>.</p>
-<p>The third-person camera (<code>src/camera.js</code>) sits on a circle around the player. Dragging the mouse changes the angle, and C changes the height:</p>
+<p>The third-person camera (<code>src/camera.js</code>) sits on a circle around the player. Dragging the mouse changes the angle, and C switches between a normal, a high and a close view:</p>
 <pre>eye.x = x + dist * Math.sin(orbit.yaw);
 eye.z = z + dist * Math.cos(orbit.yaw);</pre>
 <p>All camera movement uses <code>1 - exp(-rate * dt)</code> to follow smoothly and equally at any frame rate. The field of view starts at 52 degrees and widens with speed. Each kick, each of the three combo kicks and the Chaos Blast has its own camera shot, stored as a position and a look-at point relative to the boss. In the tunnel the camera climbs the wall together with the player.</p>
@@ -123,13 +123,12 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 <p><b>Sky</b>. The gradient, the clouds (three layers of noise) and the moon with its glow are calculated for each pixel. During the Eclipse fight the centre of the moon turns black.</p>
 <p><b>Chaos Blast</b> (<code>src/blast.js</code>). Shadow teleports next to the boss and pulls in his arms and knees. The picture goes dark except for bright light, red streaks fly into him, and the camera cuts to his eyes. Then he opens up, and a dome with long spikes of light expands over the road. Its bright border comes from the angle between the surface and the camera, and its lightning lies where two noise fields have the same value.</p>
 <p><b>Chaos Spear</b> (<code>src/spears.js</code>). Each spear is two crossed rectangles. The shader cuts a torn lightning shape out of them and picks a new shape 24 times a second.</p>
-<p><b>Changing scenery</b>. During the punch rush of Super Shadow the sky shader draws mountains and then pyramids, while the city is hidden. The fight moves from a storm to a valley and into a desert in three seconds.</p>
 <p><b>Other shaders</b>. Glowing cracks on the meteors, the boss outline, the lamp light cones, the shockwave, the burning trail and the marked danger areas on the road.</p>
 <figure><img src="img/wave.jpg" alt="Eclipse shockwave"><figcaption>Figure 6. Eclipse's shockwave under the lunar eclipse.</figcaption></figure>
 
 <h3>4.5 Animation</h3>
 <ul>
-  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed.</li>
+  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. In a turn he stops stepping, sinks low over both skates and leans into the curve. The stride gets quicker with speed.</li>
   <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed. At contact the code measures the position of the foot and moves Shadow so that it touches the boss.</li>
   <li><b>Eclipse</b> uses the same skating function as Shadow, so both glide in the same style.</li>
   <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>
@@ -154,7 +153,7 @@ wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, 
 <div class="two">
   <figure><img src="img/run.jpg" alt="Moonlight Bridge"><figcaption>Figure 9. Moonlight Bridge with crates and a ring pattern.</figcaption></figure>
   <figure><img src="img/burn.jpg" alt="Burning trail"><figcaption>Figure 10. Eclipse leaves a burning trail in the player's lane.</figcaption></figure>
-  <figure><img src="img/rush.jpg" alt="Punch rush"><figcaption>Figure 11. The last punch of the rush throws Eclipse into the desert.</figcaption></figure>
+  <figure><img src="img/rush.jpg" alt="Punch rush"><figcaption>Figure 11. Super Shadow's charged punch throws Eclipse down the road.</figcaption></figure>
   <figure><img src="img/doom.jpg" alt="Kick against Black Doom"><figcaption>Figure 12. Kick against Black Doom.</figcaption></figure>
   <figure><img src="img/meteors.jpg" alt="Meteors"><figcaption>Figure 13. Meteors land where the player was.</figcaption></figure>
   <figure><img src="img/sunrise.jpg" alt="Sunrise"><figcaption>Figure 14. Super Shadow in the final stage.</figcaption></figure>

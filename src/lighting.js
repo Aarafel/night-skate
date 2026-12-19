@@ -8,7 +8,7 @@ import { randomSource } from './random.js';
 function makeSky(scene) {
   const uniforms = {
     horizon: { value: mood.horizon }, zenith: { value: mood.zenith }, disc: { value: mood.disc },
-    ray: { value: mood.ray }, sun: { value: sunDirection }, size: { value: 1 }, dark: { value: 0 }, clock: { value: 0 }, land: { value: 0 },
+    ray: { value: mood.ray }, sun: { value: sunDirection }, size: { value: 1 }, dark: { value: 0 }, clock: { value: 0 },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(190, 40, 24),
@@ -19,7 +19,7 @@ function makeSky(scene) {
       vertexShader: `varying vec3 direction;
       void main(){ direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader: `varying vec3 direction;
-      uniform vec3 horizon,zenith,disc,ray,sun; uniform float size,dark,clock,land;
+      uniform vec3 horizon,zenith,disc,ray,sun; uniform float size,dark,clock;
       float hash(vec2 i){return fract(sin(dot(i,vec2(23.1,78.9)))*43758.54);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -39,23 +39,6 @@ function makeSky(scene) {
         c=mix(c,disc*1.6*(1.-.12*noise(dir.xy*60.)),full);
         c=mix(c,vec3(.01,0.,.02),shade*dark);
         c+=ray*(.55*exp(-angle*7./size)+.5*exp(-max(0.,angle-r)*28./size)*(1.-shade*dark));
-        // Land on the horizon for the punch through the world: mountains or pyramids.
-        if(land>.01){
-          float side=atan(dir.x,-dir.z);
-          float up=clamp(1.-abs(land-1.),0.,1.);
-          float ridge=up*(.03+.2*noise(vec2(side*4.+3.,1.))*smoothstep(.05,.5,abs(side))+.04*noise(vec2(side*19.,5.)));
-          float rock=.5+.5*noise(vec2(side*40.,dir.y*60.));
-          c=mix(c,mix(horizon*.42,vec3(.05,.1,.07),.45)*(.6+.6*rock),smoothstep(0.,.004,ridge-dir.y));
-          float tall=clamp(land-1.,0.,1.);
-          for(int i=0;i<5;i++){
-            float k=float(i),at=-.95+k*.46+.1*sin(k*5.),high=tall*(.12+.13*hash(vec2(k,3.)));
-            float x=(side-at)/(high*1.25+.001),edge=high*(1.-abs(x))-dir.y;
-            vec3 face=x>.15*(1.-dir.y/max(high,.01))?horizon*.95:horizon*.16;
-            c=mix(c,face*(.8+.2*step(.25,fract(dir.y*130.))),smoothstep(0.,.003,edge)*step(.001,tall));
-          }
-          // Below the horizon: calm water or sand that fades into the distance.
-          c=mix(c,horizon*(.5+.5*exp(dir.y*14.))*.6,step(dir.y,0.)*min(1.,land*2.));
-        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -87,7 +70,6 @@ function makeLampCones(scene) {
   scene.add(cones);
   const m = new THREE.Matrix4();
   return (s, t) => {
-    cones.visible = mood.land < 0.3; // No lamps in the mountains.
     material.uniforms.clock.value = t;
     for (let i = 0; i < 12; i++) {
       const z = (Math.floor(s / 25) + Math.floor(i / 2)) * 25;
@@ -170,7 +152,6 @@ export function setupLighting(scene) {
     sky.position.copy(camera.position);
     uniforms.size.value = mood.size;
     uniforms.dark.value = mood.dark;
-    uniforms.land.value = mood.land;
     uniforms.clock.value = t;
     cones(p.s, t);
     weather(camera, t, p.s, 1 - roundness(p, p.s + 6));

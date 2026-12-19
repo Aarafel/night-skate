@@ -23,14 +23,13 @@ const ROUTES = [
   [{ from: [0.9, -0.5], to: [-3.4, 1.1, 1.4] }, { from: [-0.5, 1], to: [1, 3, -3.4] }, { from: [0.6, 0.8], to: [-0.4, 0, -3.4] }],
 ];
 
-// Super Shadow's rush: six fast punches, an uppercut that throws the boss far away,
-// then Shadow charges his fist, crosses the distance in an instant and lands one huge punch.
-export const RUSH_HITS = [0.26, 0.38, 0.5, 0.62, 0.74, 0.86, 1.14, 2.4];
-export const RUSH_TIME = 3.3;
-export const RUSH_DAMAGE = [4, 4, 4, 4, 4, 4, 10, 36];
-const THROW = 15; // How many metres the uppercut throws him.
-const DASH_AT = [2.2, 2.33];
-const PUNCHES = [0.125, 0.375, 0.5625, 0.8125]; // Moments in the clip where a fist is stretched out.
+// Super Shadow's rush: a charged punch throws the boss far down the road,
+// Shadow dashes after him and lands a second, even harder punch.
+export const RUSH_HITS = [0.5, 1.35];
+export const RUSH_TIME = 2.15;
+export const RUSH_DAMAGE = [25, 45];
+const THROW = 15; // How many metres the first punch throws him.
+const DASH_AT = [1.02, 1.28];
 
 // Chaos Blast: gather energy, then explode.
 export const BLAST_HIT = 1.6;
@@ -63,24 +62,14 @@ export function strikeState(p) {
   }
   const rush = p.real - p.rush;
   if (rush < RUSH_TIME) {
-    const beat = RUSH_HITS.findIndex((h, i) => rush < h + (i === 6 ? 0.24 : 0.05)); // hold the uppercut a little longer
-    if (beat < 0 || beat === 7)
-      return {
-        kind: 'rush', beat: 7, limb: 'Hand_R', time: rush, end: RUSH_TIME, since: rush - RUSH_HITS[7], clip: 'Cross Punch', hold: rush < 2.75,
-        u: Math.max(0.001, snap(rush, 1.2, RUSH_HITS[7])),
-        charge: smooth(rush, 1.4, 2.15) * (1 - smooth(rush, 2.4, 2.5)), // the glow around his fist
-        dash: smooth(rush, ...DASH_AT),
-      };
-    const last = beat === 6;
-    // Punches: move the clip from one stretched arm to the next one.
-    const n = beat,
-      from = n ? PUNCHES[(n - 1) % 4] : 0.02,
-      to = PUNCHES[n % 4] + (n && n % 4 === 0 ? 1 : 0);
-    const k = clamp((rush - (n ? RUSH_HITS[n - 1] + 0.05 : 0.1)) / 0.06);
+    const beat = rush < 0.8 ? 0 : 1,
+      hit = RUSH_HITS[beat],
+      start = beat ? 0.8 : 0.08;
     return {
-      kind: 'rush', beat: n, time: rush, end: RUSH_TIME, since: rush - RUSH_HITS[n],
-      clip: last ? 'Uppercut' : 'Punches', hold: !last,
-      u: last ? Math.max(0.001, snap(rush, RUSH_HITS[5] + 0.05, RUSH_HITS[6])) : clamp((from + (to - from) * k) % 1, 0.001, 0.999),
+      kind: 'rush', beat, limb: 'Hand_R', time: rush, end: RUSH_TIME, since: rush - hit, clip: 'Cross Punch', hold: rush < hit + 0.35,
+      u: Math.max(0.001, snap(rush, start, hit)),
+      charge: smooth(rush, start, hit - 0.1) * (1 - smooth(rush, hit, hit + 0.1)), // the glow around his fist
+      dash: beat ? smooth(rush, ...DASH_AT) : 0,
     };
   }
   const kick = p.time - p.strike;
@@ -97,15 +86,10 @@ export function bossKnock(hit, side, time = hit.time) {
     return { ...k, x: -side * 0.9 * a, y: 1.1 * Math.sin(Math.PI * a) * a, z: -4.6 * a, pitch: -0.7 * Math.sin(Math.PI * a), limp: a };
   }
   if (hit.kind === 'rush') {
-    let shake = 0;
-    for (const h of RUSH_HITS.slice(0, 6)) if (time > h) shake += Math.exp(-(time - h) * 16);
-    const a = out(time - RUSH_HITS[6], 4),
-      b = out(time - RUSH_HITS[7], 2.4),
+    const a = out(time - RUSH_HITS[0], 4),
+      b = out(time - RUSH_HITS[1], 2.6),
       back = 1 - smooth(time, RUSH_TIME - 0.28, RUSH_TIME - 0.05);
-    return {
-      ...k, x: 0.12 * shake * Math.sin(time * 90), y: (2.4 * a + 6 * b) * back, z: -0.35 * shake - (THROW * a + 26 * b) * back,
-      pitch: -0.22 * shake - 0.5 * a - 5 * b * back, limp: (0.5 * a + 0.5 * b) * back,
-    };
+    return { ...k, y: (0.5 * a + 2 * b) * back, z: -(THROW * a + 24 * b) * back, pitch: -0.5 * a - 5 * b * back, limp: (0.6 * a + 0.4 * b) * back };
   }
   // Combo: add up the throws of every kick that has landed so far.
   const route = ROUTES[hit.route];
@@ -132,12 +116,12 @@ const facing = ([x, z], side) => Math.atan2(side * x, z);
 // hit lands. `turn` 0 faces the boss from the front, PI from behind.
 export function attackSpot(hit, side, doom) {
   if (hit.kind === 'kick') return { x: side * 0.7, y: 0, z: 1.15, turn: side * 0.35 };
-  if (hit.beat === 7) {
-    // Wait on the road where the uppercut was, then cross the distance.
-    const wait = 1 - hit.dash;
-    return { x: side * 0.2, y: -2.3 * wait * (doom ? 2 : 1), z: 1.1 + THROW * (doom ? 0.7 : 1) * wait, turn: 0 };
+  if (hit.kind === 'rush') {
+    // First he stays where he threw the boss from, then he crosses the distance.
+    // Doom is too heavy to fly away, so Shadow springs back and dashes in again.
+    const wait = hit.beat ? (doom ? 0.55 * smooth(hit.time, 0.8, 1) : 0.95) * (1 - hit.dash) : 0;
+    return { x: side * 0.2, y: 0, z: 1 + THROW * wait, turn: 0 };
   }
-  if (hit.kind === 'rush') return { x: side * 0.25, y: hit.beat === 6 ? 0.2 : 0, z: 1.0, turn: 0 };
   // Doom is too big to walk around, so Shadow stays in front of him.
   const [x, z] = ROUTES[hit.route][hit.beat].from,
     flat = Math.hypot(x, z),
@@ -153,19 +137,11 @@ export function cameraShot(hit, side, doom) {
   const push = 1.06 - 0.1 * smooth(hit.since, -0.4, 0.5); // Every shot moves in slowly.
   const shot = (eye, look, fov = 48) => ({ eye: eye.map((v) => v * m * push), look, fov });
   if (hit.kind === 'kick') return shot([-side * 3.5, 0.45, 3.0], [side * 0.3, 0, -0.2]);
-  if (hit.beat === 7) {
-    const far = THROW * (doom ? 0.7 : 1), low = doom ? -4.6 : -2.3;
-    // 1. Close behind his shoulder, the boss is tiny in the distance.
-    if (hit.since < -0.07) return { eye: [side * 0.2 - 1.3, low + 0.85, far + 5.1 - 0.5 * hit.charge], look: [side * 0.2 + 0.25, low * 0.35 + 0.2, 3], fov: 44 + 14 * hit.dash };
-    // 2. The hit from the side. 3. Suddenly far away: both are small, the boss shoots off.
-    if (hit.since < 0.3) return { eye: [side * 2.9 * m, 0.3, 2.7 * m], look: [side * 0.1, 0.05, 0.2 - 2 * smooth(hit.since, 0.05, 0.3)], fov: 50 };
-    return { eye: [side * 6, 1.2 + low * 0.3, 13], look: [0, 1.6, -9], fov: 46 };
-  }
   if (hit.kind === 'rush') {
-    const turn = 1.25 - 0.4 * smooth(hit.time, 0.2, 0.9);
-    return hit.beat < 6
-      ? shot([side * 4.7 * Math.sin(turn), 0.4, 4.7 * Math.cos(turn)], [side * 0.1, 0.35, 0.4], 48)
-      : shot([side * 3, -0.7, 4.6], [0, 0.9 + 1.2 * smooth(hit.since, 0, 0.3), -0.6], 54);
+    if (!hit.beat) return shot([side * 3.1, 0.45, 3.4], [side * 0.1, 0.1, -0.4 - 4 * smooth(hit.since, 0, 0.3)], 50);
+    // The camera flies behind Shadow while he follows the boss.
+    const { z } = attackSpot(hit, side, doom);
+    return { eye: [side * 2.3 * m, 0.7 * m, z + 4.9 * m], look: [-side * 0.3, 0.1, -2 - 5 * smooth(hit.since, 0, 0.35)], fov: 50 + 10 * hit.dash };
   }
   // Combo: stand beside the line of flight, so the launch crosses the picture.
   const { from, to } = ROUTES[hit.route][hit.beat];

@@ -33,11 +33,11 @@ You have five health points. Every 100 rings you collect gives one back, and bea
 | W / S | Faster / slower |
 | Space | Jump. Press again in the air for a homing attack on a drone or boss |
 | V or left click | Chaos Spear, costs 5 rings. One to three bolts, depending on the chaos level. Super Shadow throws five at once, twice, then reloads for 3 seconds |
-| F | Teleport kick after a clean dodge. As Super Shadow: a rush of punches through three places |
+| F | Teleport kick after a clean dodge. As Super Shadow: a charged punch throws the boss, then Shadow dashes after him for a second one |
 | X, then F | Chaos Control (slow time), then a three-kick combo |
 | E | Super Shadow when the bar is full, once per boss fight, 26 seconds. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
-| C | High or normal camera |
+| C | Camera: normal, high or close |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
 | M, Esc, R, F3 | Music on or off (sounds stay), pause, restart, frame rate |
 
