@@ -72,7 +72,7 @@ function makeLampCones(scene) {
     material.uniforms.clock.value = t;
     for (let i = 0; i < 12; i++) {
       const z = (Math.floor(s / 25) + Math.floor(i / 2)) * 25;
-      cones.setMatrixAt(i, m.makeTranslation(i % 2 ? 5.56 : -5.56, 4.8, -z));
+      cones.setMatrixAt(i, m.makeTranslation(i % 2 ? 7.56 : -7.56, 4.8, -z));
     }
     cones.instanceMatrix.needsUpdate = true;
   };
@@ -124,7 +124,7 @@ export function setupLighting(scene) {
   const moon = new THREE.DirectionalLight(0xc1d9ff, 2.1);
   moon.castShadow = true;
   moon.shadow.mapSize.set(1024, 1024);
-  Object.assign(moon.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 120 });
+  Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 });
   moon.shadow.normalBias = 0.015;
   moon.shadow.bias = -0.00025;
   // A light from ahead draws a bright outline on everybody.

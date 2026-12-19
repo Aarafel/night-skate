@@ -3,8 +3,8 @@ import * as T from 'three';
 import { loadShadow } from './shadow.js';
 import { createAura } from './aura.js';
 import { createWake } from './wake.js';
-import { createTrails } from './trails.js';
-import { createPlume } from './plume.js';
+import { createChaosTrail } from './chaosTrail.js';
+import { createGhosts } from './ghosts.js';
 import { createBodyEnergy } from './energy.js';
 import { createSplash } from './splash.js';
 import { waterDepth } from './course.js';
@@ -30,28 +30,31 @@ export function strikeState(p) {
   return age < KICK ? { combo: false, beat: 0, time: age, u: clamp(age / KICK, 0, 1) } : null;
 }
 
+// Where the chaos trail leaves his body: bone, width in metres, heat level from which it burns.
+const STREAMS = [
+  { bone: 'EffectJet5_L', width: 0.3, from: 0 }, { bone: 'EffectJet5_R', width: 0.3, from: 0 },
+  { bone: 'Hand_L', width: 0.24, from: 0.3 }, { bone: 'Hand_R', width: 0.24, from: 0.3 },
+  { bone: 'Spine', width: 0.6, from: 0.45 }, { bone: 'Hips', width: 0.5, from: 0.5 },
+  { bone: 'Needle1_B_L', width: 0.34, from: 0.55 }, { bone: 'Needle1_B_R', width: 0.34, from: 0.55 },
+  { bone: 'Needle1_U_L', width: 0.3, from: 0.6 }, { bone: 'Needle1_U_R', width: 0.3, from: 0.6 },
+];
+
 export async function createPlayer(scene) {
   const hero = await loadShadow(),
-    gold = await loadShadow(hero.restAngles),
-    echo = await loadShadow();
-  const ghost = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending });
-  echo.root.traverse((m) => {
-    if (!m.isMesh) return;
-    m.material = ghost;
-    m.castShadow = false;
-  });
-  scene.add(hero.root, gold.root, echo.root);
+    gold = await loadShadow(hero.restAngles);
+  scene.add(hero.root, gold.root);
+  const ghosts = createGhosts(scene, [hero, gold]);
   const aura = createAura(scene),
     wake = createWake(scene),
-    trails = createTrails(scene),
-    plume = createPlume(scene),
+    trail = createChaosTrail(scene, STREAMS),
     splash = createSplash(scene),
     energy = createBodyEnergy(scene),
     power = powerEffects(scene),
     bolt = makeBolt(scene);
-  const spot = new T.Vector3();
+  const spot = new T.Vector3(),
+    body = new T.Vector3();
   let heat = 0;
-  const clearTrails = () => [wake, trails, plume, splash].forEach((trail) => trail.clear());
+  const clearTrails = () => [wake, trail, splash].forEach((effect) => effect.clear());
 
   return {
     clear() {
@@ -114,31 +117,24 @@ export async function createPlayer(scene) {
       const goal = !moving || hit ? 0 : [0.12, 0.55, 1, 1.15][level(p) - 1];
       heat += (goal - heat) * (1 - Math.exp(-6 * dt));
       state.heat = heat;
-      const returning = p.lunge && !p.homing;
-      if (vanished || !moving || hit || returning) clearTrails();
+      const gone = vanished || !moving;
+      actor.bone('Spine').getWorldPosition(body).y = 0;
+      const onBody = { ...p, x: body.x }; // His body swings to the side while he skates.
+      if (gone) clearTrails();
       else {
-        wake.update(actor, state, t);
-        trails.update(actor, state, t);
-        plume.update(p.lunge ? { x: spot.x, y: spot.y, s: -spot.z } : p, t, Math.max(0, heat - 0.1), golden);
-        splash.update(p, t, waterDepth(), Math.min(1, heat), golden);
+        wake.update(actor, { ...state, x: body.x, heat: 0 }, t);
+        trail.update(actor, t, hit || p.lunge ? Math.max(0.8, heat) : heat, golden);
+        if (hit) splash.clear();
+        else splash.update(onBody, t, waterDepth(), Math.min(1, heat), golden);
       }
-      energy(actor, t, vanished || !moving ? 0 : heat, golden);
-      actor.glowEyes(golden ? 0.4 : heat);
+      energy(actor, t, gone ? 0 : heat, golden);
+      actor.setHeat(gone ? 0 : heat, golden);
       aura(actor.root, t, vanished ? 0 : state.superTime, 0);
       const blast = p.real - p.blast;
       const finisher = hit?.combo && hit.time > 1.95 ? hit.time - 1.95 : 99;
       power(actor, p.real, 0, blast >= 0 && blast < 1 ? blast : 99, finisher, golden && !vanished);
 
-      // Dash: a glowing copy stays behind for a moment.
-      const dash = p.real - p.dash;
-      echo.root.visible = dash < 0.34 && !hit && moving;
-      if (echo.root.visible) {
-        ghost.opacity = 0.35 * (1 - dash / 0.34);
-        ghost.color.setHex(golden ? 0xffbe31 : 0xef4540);
-        echo.root.position.set(p.dashX, p.y, -p.s + dash * 5);
-        echo.root.rotation.y = Math.PI;
-        echo.pose(t, true, false, false, false, p.skate - dash, p.dashSide, 0, 0, state);
-      }
+      ghosts(p, actor, dt, golden, moving && !hit);
       // A lightning line joins the two ends of a teleport.
       bolt.visible = !!hit && hit.time > 0.04 && hit.time < 0.24;
       if (bolt.visible) {
@@ -146,7 +142,7 @@ export async function createPlayer(scene) {
         bolt.lookAt(target);
         bolt.scale.z = bolt.position.distanceTo(target);
       }
-      return { actor, hit, heat, golden };
+      return { actor, hit, heat, golden, body };
     },
   };
 }

@@ -1,36 +1,20 @@
-// Chaos energy on Shadow's body: lightning that crawls over him, and a burning
-// edge behind him that makes him a dark shape against the light.
+// Lightning that crawls over Shadow. Every arc runs along a chain of his own
+// bones, so it stays on his skin while he moves.
 import * as THREE from 'three';
 
-const ARCS = 9;
-const JOINTS = 7; // Points in one lightning arc.
-
-function makeCorona() {
-  const uniforms = { clock: { value: 0 }, heat: { value: 0 } };
-  const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms,
-    // Always face the camera and sit a little behind the body.
-    vertexShader: `varying vec2 at;
-    void main(){
-      at = uv * 2. - 1.;
-      vec4 eye = modelViewMatrix * vec4(0., 0., 0., 1.);
-      eye.xy += position.xy;
-      eye.z -= .4;
-      gl_Position = projectionMatrix * eye;
-    }`,
-    fragmentShader: `varying vec2 at; uniform float clock, heat;
-    void main(){
-      float r = length(at * vec2(1.25, 1.)), angle = atan(at.y, at.x);
-      float flame = .045 * sin(angle * 5. + clock * 13.) + .02 * sin(angle * 11. - clock * 21.);
-      float edge = exp(-9. * abs(r - .42 - flame)) * smoothstep(.12, .4, r);
-      vec3 color = mix(vec3(1.5, .55, .4), vec3(.4, .3, 1.5), smoothstep(.4, .72, r));
-      gl_FragColor = vec4(color * edge * (1. - smoothstep(.7, 1., r)), .55 * heat);
-    }`,
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), material);
-  mesh.renderOrder = 1;
-  return { mesh, uniforms };
-}
+const ARCS = 8;
+const JOINTS = 8; // Points in one lightning arc.
+// How far the skin is from each bone, in metres.
+const CHAINS = [
+  [['Hand_L', 0.1], ['ForeArm_L', 0.08], ['UpperArm_L', 0.1], ['Spine', 0.22]],
+  [['Hand_R', 0.1], ['ForeArm_R', 0.08], ['UpperArm_R', 0.1], ['Spine', 0.22]],
+  [['Spine', 0.2], ['Thigh_L', 0.12], ['Calf_L', 0.08], ['Foot_L', 0.12]],
+  [['Spine', 0.2], ['Thigh_R', 0.12], ['Calf_R', 0.08], ['Foot_R', 0.12]],
+  [['Head', 0.34], ['Needle_U_C', 0.14], ['Needle1_U_C', 0.1]],
+  [['Head', 0.34], ['Needle_U_L', 0.14], ['Needle1_U_L', 0.1]],
+  [['Head', 0.34], ['Needle_U_R', 0.14], ['Needle1_U_R', 0.1]],
+  [['Needle1_B_L', 0.1], ['Needle_B_L', 0.14], ['Spine', 0.22], ['Needle_B_R', 0.14], ['Needle1_B_R', 0.1]],
+];
 
 function makeArcs() {
   const count = ARCS * JOINTS * 2;
@@ -58,7 +42,8 @@ function makeArcs() {
       side = edge;
       vec4 eye = modelViewMatrix * vec4(position, 1.);
       vec2 direction = (modelViewMatrix * vec4(along, 0.)).xy;
-      eye.xy += normalize(vec2(-direction.y, direction.x) + .0001) * edge * .035;
+      float length2 = dot(along, along); // Arcs that are switched off have no length.
+      eye.xy += normalize(vec2(-direction.y, direction.x) + .0001) * edge * (length2 > 0. ? .022 : 0.);
       gl_Position = projectionMatrix * eye;
     }`,
     fragmentShader: `varying float side; uniform float heat; uniform vec3 tint;
@@ -74,51 +59,45 @@ function makeArcs() {
 }
 
 export function createBodyEnergy(scene) {
-  const corona = makeCorona(), arcs = makeArcs();
-  scene.add(corona.mesh, arcs.mesh);
-  const point = new THREE.Vector3(), before = new THREE.Vector3(), centre = new THREE.Vector3();
+  const { mesh, uniforms, position, along } = makeArcs();
+  scene.add(mesh);
+  const arcs = Array.from({ length: ARCS }, () => ({ chain: CHAINS[0], jitter: Array.from({ length: JOINTS }, () => new THREE.Vector3()) }));
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), point = new THREE.Vector3(), before = new THREE.Vector3();
   let nextChange = 0;
 
-  // Each arc starts somewhere on an egg shape around him and wanders over it.
-  function newArcs(active) {
-    for (let a = 0; a < ARCS; a++) {
-      let angle = Math.random() * Math.PI * 2, height = 0.25 + Math.random() * 1.35;
-      const turn = (Math.random() - 0.5) * 0.7, climb = (Math.random() - 0.5) * 0.3;
+  return (actor, t, heat, golden) => {
+    mesh.visible = heat > 0.35;
+    if (!mesh.visible) return;
+    const strength = THREE.MathUtils.smoothstep(heat, 0.35, 1);
+    // New zigzags about 16 times a second, at new places on the body.
+    if (t > nextChange || t < nextChange - 1) {
+      nextChange = t + 0.06;
+      arcs.forEach((arc, i) => {
+        arc.on = i < 2 + 6 * strength;
+        arc.chain = CHAINS[Math.floor(Math.random() * CHAINS.length)];
+        arc.start = Math.random() * 0.4;
+        for (const j of arc.jitter) j.randomDirection();
+      });
+    }
+    arcs.forEach((arc, n) => {
       for (let j = 0; j < JOINTS; j++) {
+        // Walk along the chain of bones and step out to the skin.
+        const u = Math.min(0.999, arc.start + (0.6 * j) / (JOINTS - 1)) * (arc.chain.length - 1),
+          i = Math.floor(u), [boneA, skinA] = arc.chain[i], [boneB, skinB] = arc.chain[i + 1];
+        actor.bone(boneA).getWorldPosition(a);
+        actor.bone(boneB).getWorldPosition(b);
         before.copy(point);
-        const radius = a < active ? 0.46 + 0.12 * Math.random() : 0;
-        point.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius * 0.8);
+        point.lerpVectors(a, b, u - i).addScaledVector(arc.jitter[j], arc.on ? skinA + (skinB - skinA) * (u - i) : 0);
         if (!j) before.copy(point).y -= 0.1;
         for (const k of [0, 1]) {
-          const i = (a * JOINTS + j) * 2 + k;
-          arcs.position.setXYZ(i, point.x, point.y, point.z);
-          arcs.along.setXYZ(i, point.x - before.x, point.y - before.y, point.z - before.z);
+          const v = (n * JOINTS + j) * 2 + k;
+          position.setXYZ(v, point.x, point.y, point.z);
+          along.setXYZ(v, arc.on ? point.x - before.x : 0, arc.on ? point.y - before.y : 0, arc.on ? point.z - before.z : 0);
         }
-        angle += turn + (Math.random() - 0.5) * 0.5;
-        height = Math.max(0.05, height + climb + (Math.random() - 0.5) * 0.22);
       }
-    }
-    arcs.position.needsUpdate = arcs.along.needsUpdate = true;
-  }
-
-  return (actor, t, heat, golden) => {
-    const on = heat > 0.3;
-    arcs.mesh.visible = on;
-    corona.mesh.visible = on && !golden; // Super Shadow has his own aura.
-    if (!on) return;
-    const strength = THREE.MathUtils.smoothstep(heat, 0.3, 1);
-    if (t > nextChange || t < nextChange - 1) {
-      newArcs(2 + Math.round(7 * strength));
-      nextChange = t + 0.06;
-    }
-    // Follow the chest, because he leans away from the point where he stands.
-    actor.chest.getWorldPosition(centre);
-    centre.y = actor.root.position.y;
-    arcs.mesh.position.copy(centre);
-    arcs.uniforms.heat.value = 0.4 + 0.6 * strength;
-    arcs.uniforms.tint.value.set(golden ? 0x6fd0ff : 0xff5a3a);
-    corona.mesh.position.copy(centre).y += 0.95;
-    corona.uniforms.clock.value = t;
-    corona.uniforms.heat.value = strength;
+    });
+    position.needsUpdate = along.needsUpdate = true;
+    uniforms.heat.value = 0.35 + 0.55 * strength;
+    uniforms.tint.value.set(golden ? 0x6fd0ff : 0xff5a3a);
   };
 }

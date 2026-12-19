@@ -9,7 +9,7 @@ export function createCamera() {
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
     point = new T.Vector3();
-  let x = 0, pull = 5.8, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
+  let x = 0, pull = 7, fov = 55, roll = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
   // Blend the camera towards a cinematic position. `k` is 0 (normal) to 1 (cinematic).
   const blendEye = (k, px, py, pz) => eye.lerp(point.set(px, py, pz), k);
@@ -37,9 +37,9 @@ export function createCamera() {
         return;
       }
       // Stay a little behind the player sideways, so steering is visible.
-      x += (p.x * 0.8 - x) * ease(7);
-      pull += (5.7 + speed * 0.22 + (doom ? 0.8 : 0) - pull) * ease(3);
-      fov += (55 + speed * 4 + (p.real - p.dash < 0.2 ? 4 : 0) - fov) * ease(3.5);
+      x += (p.x * 0.82 - x) * ease(8);
+      pull += (6.9 + speed * 0.2 + (doom ? 0.8 : 0) - pull) * ease(3);
+      fov += (52 + speed * 3 + (p.real - p.dash < 0.2 ? 3 : 0) - fov) * ease(3.5);
       high += (Number(wantHigh) - high) * ease(6);
       const stride = Math.cos((p.skate * Math.PI * 2) / 1.55);
       roll += (-0.055 * p.turn - 0.013 * stride - roll) * ease(6);
@@ -48,13 +48,13 @@ export function createCamera() {
         orbit.yaw *= Math.exp(-4 * dt);
         orbit.pitch *= Math.exp(-4 * dt);
       }
-      const dist = pull + high * 3.2;
+      const dist = pull + high * 1.6;
       eye.set(
         x + dist * Math.sin(orbit.yaw),
-        2.75 + high * 3.4 + orbit.pitch + p.y * 0.4,
+        3.15 + high * 1.5 + orbit.pitch + p.y * 0.4,
         z + dist * Math.cos(orbit.yaw),
       );
-      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.5) + p.y * 0.4, z - 3);
+      look.set(lerp(x, p.x, 0.5) + p.turn * 0.35, (doom ? 2.5 : 1.45) + p.y * 0.4, z - 3);
 
       // Boss entrance: look past Shadow at the boss, low and from the side.
       if (p.boss && p.stageAge < 2.5) {
@@ -97,7 +97,7 @@ export function createCamera() {
         blendEye(k, p.x + 4.4 * Math.sin(angle), lerp(2.4, 0.8, smooth(finish, 0, 3)), z + 4.4 * Math.cos(angle));
         blendLook(k, p.x, 1.35, z);
       }
-      eye.x = clamp(eye.x, -7.9, 7.9);
+      eye.x = clamp(eye.x, -9.6, 9.6);
       eye.y = Math.max(0.35, eye.y);
       camera.position.copy(eye);
       camera.position.x += shake * Math.sin(t * 83) * 0.35;

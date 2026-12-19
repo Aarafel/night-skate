@@ -81,8 +81,8 @@ export async function createBosses(scene, effects) {
     new T.MeshBasicMaterial({ color, fog: false, ...(opacity < 1 ? { ...additive, opacity } : {}) });
   const flat = -Math.PI / 2;
   const zones = [0, 1].map(() => add(new T.PlaneGeometry(1, 46).rotateX(flat), dangerMaterial()));
-  const wave = add(new T.PlaneGeometry(16, 1.5), flameMaterial(0xb011ff, 0xffa0ff));
-  const waveFloor = add(new T.PlaneGeometry(16, 5).rotateX(flat), basic(0xd040ff, 0.25));
+  const wave = add(new T.PlaneGeometry(20, 1.5), flameMaterial(0xb011ff, 0xffa0ff));
+  const waveFloor = add(new T.PlaneGeometry(20, 5).rotateX(flat), basic(0xd040ff, 0.25));
   const pillar = add(new T.CylinderGeometry(3.4, 3.9, 15, 36, 1, true), flameMaterial(0xff1c06, 0xffc060));
   // The laser is one unit long along Z, then stretched from Doom's eye to the road.
   const beam = (r, material) =>
@@ -131,7 +131,7 @@ export async function createBosses(scene, effects) {
     if (x === null && !warning) return;
     doom.head.getWorldPosition(eye);
     eye.z += 1.2;
-    aim.set(x ?? a.from * 8.5, 0.05, z - 0.4);
+    aim.set(x ?? a.from * 10.2, 0.05, z - 0.4);
     for (const m of [beamCore, beamGlow]) {
       m.visible = m === beamCore || !warning;
       m.position.copy(eye);
@@ -146,10 +146,10 @@ export async function createBosses(scene, effects) {
   function drawSlam(a, t, z) {
     const hit = a.strikes[0].at,
       after = a.age - hit;
-    if (after < 0.1) drawZone(0, a.side * 3.9, 8, a.age / hit, t, z);
+    if (after < 0.1) drawZone(0, a.side * 4.8, 9.8, a.age / hit, t, z);
     pillar.visible = after > -0.12 && after < 0.6;
     if (!pillar.visible) return;
-    pillar.position.set(a.side * 4.2, 7, z - 3.5);
+    pillar.position.set(a.side * 4.9, 7, z - 3.5);
     pillar.scale.setScalar(0.5 + 0.5 * smooth(after, -0.12, 0.05));
     pillar.material.uniforms.clock.value = t;
     pillar.material.uniforms.power.value = 1 - smooth(after, 0.1, 0.6);
@@ -186,9 +186,9 @@ export async function createBosses(scene, effects) {
       const charge = a.age / first.at;
       // Cover everything except the safe lane.
       if (a.safe === 0) {
-        drawZone(0, -5.1, 5.2, charge, t, z);
-        drawZone(1, 5.1, 5.2, charge, t, z);
-      } else drawZone(0, -Math.sign(a.safe) * 2.5, 10.4, charge, t, z);
+        drawZone(0, -6.3, 6.8, charge, t, z);
+        drawZone(1, 6.3, 6.8, charge, t, z);
+      } else drawZone(0, -Math.sign(a.safe) * 3.45, 12.5, charge, t, z);
     }
     if (a.kind === 'rush') drawZone(0, a.lane, 3.1, a.age / first.at, t, z);
     if (a.kind === 'slam') drawSlam(a, t, z);

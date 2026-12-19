@@ -1,19 +1,23 @@
 import * as T from 'three';
 import { randomSource, glowMap } from './textures.js';
 import { mood } from './mood.js';
+import { LANE, LANES } from './course.js';
 
 // The city repeats every PERIOD metres. Two copies leapfrog ahead of the player,
 // so the bridge never ends.
 const PERIOD = 2700;
+const HALF = 9.85; // Half the road width, up to the kerb.
+const WIDER = 2; // How far everything beside the road moved out from the first design.
 export function bridge(scene) {
   const city = new T.Group();
   const rng = randomSource(904),
     V = T.Vector3,
     one = new V(0, 1, 0);
-  const boxes = [],
+  const towers = [],
+    boxes = [],
     obj = new T.Object3D();
   function box(x, y, z, w, h, d, c, q) {
-    obj.position.set(x, y, z);
+    obj.position.set(x + Math.sign(x) * WIDER, y, z);
     obj.scale.set(w, h, d);
     obj.quaternion.identity();
     if (q) obj.quaternion.copy(q);
@@ -74,10 +78,7 @@ export function bridge(scene) {
           h = 18 + rng() * 75 + row * 14,
           x = side * (32 + rng() * 18 + row * 31),
           d = 12 + rng() * 20;
-        const tower = new T.Mesh(geom, glass);
-        tower.position.set(x, h / 2 - 17, z);
-        tower.scale.set(w, h, d);
-        city.add(tower);
+        towers.push([x + side * WIDER, h / 2 - 17, z, w, h, d]);
         box(x, h - 17, z, w + 0.35, 0.58, d + 0.5, 0x34425c);
         box(x, h - 15.8, z, w * 0.5, 2, d * 0.6, 0x131c31);
         if (rng() < 0.65) {
@@ -112,37 +113,58 @@ export function bridge(scene) {
         for (const dir of [1, -1]) {
           brace([x * 0.8, 21 - j * 0.6, z], [side * 8.85, 0.55, z + dir * (3 + j * 4)], 0.093, 0x54698a);
         }
-      if (side === 1) box(0, 20, z, 15, 1.25, 1.4, 0x495879);
+      if (side === 1) box(0, 20, z, 19, 1.25, 1.4, 0x495879);
     }
   }
+  // Instancing: the graphics card draws many copies of one box in a single call.
+  // Sorting by distance keeps every group short, so groups behind us are skipped.
+  function instanced(items, material, size, place) {
+    for (let start = 0; start < items.length; start += size) {
+      const group = items.slice(start, start + size);
+      const mesh = new T.InstancedMesh(geom, material, group.length);
+      group.forEach((item, i) => place(mesh, item, i));
+      mesh.computeBoundingSphere();
+      city.add(mesh);
+    }
+  }
+  towers.sort((a, b) => b[2] - a[2]);
+  boxes.sort((a, b) => b[0].elements[14] - a[0].elements[14]);
+  instanced(towers, glass, 16, (mesh, [x, y, z, w, h, d], i) => {
+    obj.position.set(x, y, z);
+    obj.scale.set(w, h, d);
+    obj.quaternion.identity();
+    obj.updateMatrix();
+    mesh.setMatrixAt(i, obj.matrix);
+  });
   const structural = new T.MeshBasicMaterial();
-  for (let start = 0; start < boxes.length; start += 120) {
-    const group = boxes.slice(start, start + 120);
-    const instances = new T.InstancedMesh(geom, structural, group.length);
-    group.forEach(([m, c], i) => {
-      instances.setMatrixAt(i, m);
-      instances.setColorAt(i, c);
-    });
-    instances.computeBoundingSphere();
-    city.add(instances);
+  instanced(boxes, structural, 260, (mesh, [matrix, color], i) => {
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, color);
+  });
+  // The glow around the street lamps: flat squares that the shader turns to the camera.
+  const lampSpots = [];
+  for (let z = 0; z > -PERIOD; z -= 25) for (const side of [-1, 1]) lampSpots.push([side * (5.56 + WIDER), 9.46, z]);
+  const lampGlow = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { map: { value: glowMap() } },
+    vertexShader: `varying vec2 at;
+    void main(){
+      at = uv;
+      vec4 eye = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
+      eye.xy += position.xy;
+      gl_Position = projectionMatrix * eye;
+    }`,
+    fragmentShader: `varying vec2 at; uniform sampler2D map;
+    void main(){ gl_FragColor = vec4(vec3(.4, .7, 1.) * texture2D(map, at).rgb, .4 * texture2D(map, at).a); }`,
+  });
+  const lampShape = new T.PlaneGeometry(5, 2.2);
+  for (let start = 0; start < lampSpots.length; start += 24) {
+    const spots = lampSpots.slice(start, start + 24);
+    const mesh = new T.InstancedMesh(lampShape, lampGlow, spots.length);
+    spots.forEach((at, i) => mesh.setMatrixAt(i, obj.matrix.makeTranslation(...at)));
+    mesh.computeBoundingSphere();
+    city.add(mesh);
   }
-  const light = glowMap();
-  for (let z = 0; z > -PERIOD; z -= 25)
-    for (const side of [-1, 1]) {
-      const glow = new T.Sprite(
-        new T.SpriteMaterial({
-          map: light,
-          color: 0xaadaff,
-          transparent: true,
-          opacity: 0.4,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-        }),
-      );
-      glow.position.set(side * 5.56, 9.46, z);
-      glow.scale.set(5, 2.2, 1);
-      city.add(glow);
-    }
   const copy = city.clone();
   scene.add(city, copy);
   // Reflect the actors, skyline and lamps from below the road into a mipmapped wet surface.
@@ -160,56 +182,100 @@ export function bridge(scene) {
     feet: { value: new V() },
     hot: { value: 0 },
     heat: { value: 0 },
+    lane: { value: 0 },
     flood: { value: 0 },
     haze: { value: mood.fog },
     neon: { value: mood.neon },
     sky: { value: mood.ray },
   };
   const road = new T.Mesh(
-    new T.PlaneGeometry(17, 700),
+    new T.PlaneGeometry(HALF * 2 + 0.6, 700),
     new T.ShaderMaterial({
       uniforms,
-      vertexShader: `uniform mat4 project;varying vec4 clip;varying vec3 wp;void main(){vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;clip=project*w;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `uniform sampler2D city;uniform float clock,hot,flood,heat;uniform vec3 feet,haze,neon,sky;varying vec4 clip;varying vec3 wp;
- float h(vec2 p){return fract(sin(dot(p,vec2(45.72,95.17)))*4789.5);}
- float n(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
- void main(){vec2 p=vec2(wp.x,mod(wp.z,2700.));vec2 uv=clip.xy/clip.w*.5+.5;
- float pool=smoothstep(.28,.72,n(p*vec2(1.3,.34))*.8+.2*n(p*3.));
- float grain=n(p*85.)-.5;
- float rip=n(p*vec2(3.,12.)+clock*.8)-.5+.4*(n(p*vec2(14.,42.)-clock)-.5);
- // Puddles join into one sheet of water as the flood rises.
- float wet=smoothstep(0.,1.,flood+.5*(pool-.5)*sin(flood*3.14159));
- rip+=.09*sin(wp.x*5.+clock*3.+sin(p.y*1.4));
- // The V-shaped wave behind Shadow: two ridges that move apart with distance.
- vec2 behind=wp.xz-feet.xz;
- float ridge=abs(behind.x)-.34*behind.y;
- float vWave=step(0.,behind.y)*exp(-ridge*ridge*5.)*exp(-behind.y*.09)*sin(behind.y*3.-clock*14.+abs(behind.x)*4.);
- rip+=wet*(.25+.55*heat)*vWave;
- float wave=mix(grain*.004+rip*.005,rip*.073,wet);
- vec3 ref=textureLod(city,clamp(uv+vec2(wave*.24,wave),.002,.998),mix(2.1,.6,max(wet,pool))).rgb;
- float fres=pow(1.-normalize(cameraPosition-wp).y,3.);
- vec3 c=mix(vec3(.014,.027,.049)*(1.+.2*grain-.36*pool),vec3(.002,.023,.046),wet);
- float edge=abs(abs(p.x)-7.82);
- float line=1.-smoothstep(.06,.085,abs(p.x));
- float dash=1.-smoothstep(.17,.18,abs(fract(p.y*.17)-.5));
- c+=(1.-wet)*(vec3(.82,.46,.08)*line*dash+vec3(.4,.59,.72)*exp(-edge*32.));
- c+=ref*(.14+.19*pool+.45*fres+.12*wet);
- c+=neon*exp(-edge*2.5)*(.3+grain*.15);
- c+=wet*(.35+.65*sky)*pow(max(0.,rip*1.65),8.);
- vec2 q=wp.xz-feet.xz;c+=hot*wet*vec3(.36,.16,.016)*exp(-abs(q.x+wave*6.)*2.7-abs(q.y)*.41);c*=1.-.84*exp(-dot(q*vec2(1.4,1.),q*vec2(1.4,1.))*1.9);
- c+=mix(vec3(.64,.024,.002),vec3(.97,.45,.018),hot)*exp(-abs(q.x)*2.-abs(q.y)*.8)*(.29+grain*.22);
- // The trail lights up the water around it.
- float streak=smoothstep(-.6,.6,behind.y)*exp(-abs(behind.x+wave*9.)*.95)*exp(-max(0.,behind.y)*.13);
- c+=wet*heat*streak*(.5+1.4*max(0.,rip))*mix(vec3(.75,.13,.07),vec3(.8,.46,.08),hot);
- gl_FragColor=vec4(mix(c,haze,smoothstep(18.,130.,length(cameraPosition-wp))*.92),1.);
- #include <colorspace_fragment>
- }`,
+      vertexShader: `uniform mat4 project; varying vec4 mirrored; varying vec3 world;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.);
+        world = w.xyz;
+        mirrored = project * w; // Where this point is in the mirror picture.
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+      fragmentShader: `uniform sampler2D city;
+      uniform float clock, hot, flood, heat, lane;
+      uniform vec3 feet, haze, neon, sky;
+      varying vec4 mirrored; varying vec3 world;
+
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(45.72, 95.17))) * 4789.5); }
+      float noise(vec2 p){
+        vec2 f = fract(p), i = floor(p);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+      }
+      // A painted line: 1 on the line, 0 beside it.
+      float stripe(float distance, float width){ return 1. - smoothstep(width, width + .03, abs(distance)); }
+
+      void main(){
+        vec2 spot = vec2(world.x, mod(world.z, ${PERIOD}.));
+        vec2 behind = world.xz - feet.xz;        // Position measured from Shadow.
+
+        // 1. Water: puddles join into one sheet as the flood rises.
+        float puddle = smoothstep(.28, .72, noise(spot * vec2(1.3, .34)) * .8 + .2 * noise(spot * 3.));
+        float wet = smoothstep(0., 1., flood + .5 * (puddle - .5) * sin(flood * 3.14159));
+        float grain = noise(spot * 85.) - .5;
+        float ripple = noise(spot * vec2(3., 12.) + clock * .8) - .5 + .4 * (noise(spot * vec2(14., 42.) - clock) - .5);
+        ripple += .09 * sin(world.x * 5. + clock * 3. + sin(spot.y * 1.4));
+
+        // 2. The V-shaped wave behind Shadow: two ridges that move apart.
+        float ridge = abs(behind.x) - .34 * behind.y;
+        float wave = step(0., behind.y) * exp(-ridge * ridge * 5.) * exp(-behind.y * .09)
+                   * sin(behind.y * 3. - clock * 14. + abs(behind.x) * 4.);
+        ripple += wet * (.25 + .55 * heat) * wave;
+
+        // 3. Reflection: read the mirror picture, pushed around by the ripples.
+        float bend = mix(grain * .004 + ripple * .005, ripple * .073, wet);
+        vec2 at = mirrored.xy / mirrored.w * .5 + .5;
+        vec3 reflection = textureLod(city, clamp(at + vec2(bend * .24, bend), .002, .998), mix(2.1, .6, max(wet, puddle))).rgb;
+        float fresnel = pow(1. - normalize(cameraPosition - world).y, 3.); // Flat angles reflect more.
+
+        // 4. Asphalt. The two wheel tracks in each lane are worn smooth.
+        float inLane = abs(mod(world.x + ${(LANE / 2).toFixed(2)}, ${LANE.toFixed(2)}) - ${(LANE / 2).toFixed(2)});
+        float worn = exp(-pow((inLane - 1.15) * 1.9, 2.));
+        vec3 asphalt = vec3(.014, .027, .049) * (1. + .2 * grain - .36 * puddle + .35 * worn);
+        vec3 color = mix(asphalt, vec3(.002, .023, .046), wet);
+        color += reflection * (.14 + .19 * puddle + .45 * fresnel + .12 * wet + .05 * worn);
+
+        // 5. Paint: worn dashes between the three lanes and a solid line at each side.
+        float between = abs(abs(world.x) - ${(LANE / 2).toFixed(2)});
+        float dashes = step(abs(fract(spot.y / 9.) - .5), .2);
+        float wear = smoothstep(.2, .62, noise(spot * vec2(16., 3.)) + .25);
+        float side = abs(abs(world.x) - 8.75);
+        color += (1. - .6 * wet) * wear * (vec3(.55, .6, .66) * stripe(between, .055) * dashes + vec3(.42, .33, .14) * stripe(side, .06));
+
+        // 6. Soft light along the lane Shadow is in.
+        float edge = abs(abs(world.x - lane) - ${(LANE / 2).toFixed(2)});
+        color += neon * exp(-edge * 5.) * smoothstep(-34., -3., behind.y) * (1. - smoothstep(0., 5., behind.y)) * .16;
+
+        // 7. Neon light from the kerbs, and foam on the wave tops.
+        float kerb = abs(abs(world.x) - ${HALF});
+        color += neon * exp(-kerb * 2.5) * (.3 + grain * .15);
+        color += wet * (.35 + .65 * sky) * pow(max(0., ripple * 1.65), 8.);
+
+        // 8. Shadow's own dark patch, the fire of his shoes and the light of his trail.
+        color *= 1. - .84 * exp(-dot(behind * vec2(1.4, 1.), behind * vec2(1.4, 1.)) * 1.9);
+        vec3 fire = mix(vec3(.75, .1, .03), vec3(.97, .45, .02), hot);
+        color += fire * exp(-abs(behind.x) * 2. - abs(behind.y) * .8) * (.29 + grain * .22);
+        float streak = smoothstep(-.6, .6, behind.y) * exp(-abs(behind.x + bend * 9.) * 1.7) * exp(-max(0., behind.y) * .3);
+        color += heat * streak * (.1 + wet * (.16 + 1.1 * max(0., ripple))) * fire;
+
+        float far = smoothstep(18., 130., length(cameraPosition - world));
+        gl_FragColor = vec4(mix(color, haze, far * .92), 1.);
+        #include <colorspace_fragment>
+      }`,
     }),
   );
   road.rotation.x = -Math.PI / 2;
   scene.add(road);
   let last = -1;
-  return (renderer, camera, t, actor, hot, s, heat) => {
+  return (renderer, camera, t, body, hot, s, heat) => {
     const lap = Math.floor((s - 60) / PERIOD);
     city.position.z = -lap * PERIOD;
     copy.position.z = -(lap + 1) * PERIOD;
@@ -221,7 +287,9 @@ export function bridge(scene) {
 
     uniforms.hot.value = hot;
     uniforms.heat.value = Math.min(1, heat);
-    uniforms.feet.value.copy(actor.position);
+    uniforms.feet.value.copy(body);
+    const lane = LANES.reduce((best, x) => (Math.abs(x - body.x) < Math.abs(best - body.x) ? x : best));
+    uniforms.lane.value += (lane - uniforms.lane.value) * 0.16;
     if (t >= last && t - last < 0.014) return;
     last = t;
     mirror.position.copy(camera.position);

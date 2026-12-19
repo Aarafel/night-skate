@@ -53,7 +53,7 @@ export function start(restart) {
     echo = context.createGain();
     echo.gain.value = 0;
     bus.connect(delay).connect(echo).connect(context.destination);
-    for (const id of ['surge', 'ring', 'snap', 'arc'])
+    for (const id of ['surge', 'snap', 'arc'])
       fetch('./' + id + '.mp3')
         .then((r) => r.arrayBuffer())
         .then((b) => context.decodeAudioData(b))
@@ -77,9 +77,27 @@ export function pause() {
   music.pause();
   context?.suspend();
 }
+// A short, quiet bell. Notes climb while you keep collecting. `step` is the ring number.
+const NOTES = [0, 2, 4, 7, 9, 12, 14, 16];
+let lastChime = 0;
+function chime(t, step) {
+  if (t - lastChime < 0.05) return; // Never stack many rings on top of each other.
+  lastChime = t;
+  const bell = context.createOscillator(),
+    gain = context.createGain();
+  bell.type = 'sine';
+  bell.frequency.value = 660 * 2 ** (NOTES[step % NOTES.length] / 12);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.035, t + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
+  bell.connect(gain).connect(filterFX);
+  bell.start();
+  bell.stop(t + 0.24);
+}
 export function sound(id, beat = 0) {
   if (muted || !context) return;
   const t = context.currentTime;
+  if (id === 'ring') return chime(t, beat);
   if (['launch', 'explosion', 'impact', 'wave', 'defeat'].includes(id)) {
     const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9 }[id] || 0.88;
     const src = context.createBufferSource(),
@@ -99,7 +117,7 @@ export function sound(id, beat = 0) {
     const sample = context.createBufferSource(),
       level = context.createGain();
     sample.buffer = samples[id];
-    level.gain.value = { ring: 0.115, snap: 1.55, arc: 0.48, surge: 0.6 }[id];
+    level.gain.value = { snap: 1.55, arc: 0.48, surge: 0.6 }[id];
     sample.connect(level).connect(filterFX);
     sample.start();
     return;
@@ -120,6 +138,7 @@ export function sound(id, beat = 0) {
       hurt: 145,
       jump: 260,
       heal: 590,
+      bounce: 190,
       hit: [103, 215, 157, 268, 81][beat],
     }[id] || 330;
   osc.type = beat === 4 ? 'sine' : id === 'hurt' ? 'sawtooth' : 'triangle';

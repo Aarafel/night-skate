@@ -1,6 +1,7 @@
 // The 2D layer: health, rings, chaos bar, boss bar, hints and menus.
 // It is drawn with the canvas 2D API on top of the finished 3D picture.
 import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, RINGS_PER_HEAL } from './rules.js';
+import { KICK } from './combat.js';
 import { laserX } from './attacks.js';
 import { GATES, gateX } from './course.js';
 export const screen = document.querySelector('#screen'),
@@ -101,6 +102,8 @@ function status(p) {
   text('RINGS', 345, 106, 22, gold, 'right');
   for (let i = 0; i < MAX_HP; i++)
     panel(72 + i * 55, 138, 48, 14, i < p.hp ? (glow ? '#59f08a' : p.hp < 3 ? red : cyan) : '#424960', 5);
+}
+function score(p) {
   panel(1560, 42, 300, 130, navy, 20);
   text(clock(p.real), 1850, 104, 50, white, 'right', IMPACT);
   text(p.score + ' PTS', 1845, 148, 26, cyan, 'right');
@@ -180,14 +183,30 @@ function menu(p, mode) {
   text('Drag  look around     C  camera     M  mute     Esc  pause     R  restart', 112, 1025, 24, grey);
 }
 
+let shown = 1;
+// Draw panels scaled towards a point of the screen: the left one, then the right one.
+function inCorner(x, y, left, right, rightX) {
+  for (const [at, draw] of [[x, left], [rightX, right]]) {
+    if (!draw) continue;
+    ctx.save();
+    ctx.globalAlpha = shown;
+    ctx.translate(at, y);
+    ctx.scale(0.64, 0.64);
+    ctx.translate(-at, -y);
+    draw();
+    ctx.restore();
+  }
+}
 export function hud(p, mode, options) {
   if (mode === 'finish') return text('FREEDOM', 960, 190, 120, gold, 'center', IMPACT);
   if (mode !== 'play') return menu(p, mode);
   screenEffects(p);
-  status(p);
-  topBar(p);
-  chaosBar(p);
-  abilities(p);
+  // Panels are drawn at 64% size around their corner. They fade out during kicks.
+  const busy = inCombo(p) || p.time - p.strike < KICK;
+  shown += ((busy ? 0.15 : 1) - shown) * 0.15;
+  inCorner(20, 20, () => status(p), () => score(p), 1900);
+  inCorner(960, 20, () => topBar(p));
+  inCorner(20, 1060, () => chaosBar(p), () => abilities(p), 1900);
   if (p.stageAge < 2.2) {
     // Stage name card
     const k = Math.min(1, p.stageAge * 5, (2.2 - p.stageAge) * 4);
@@ -201,8 +220,12 @@ export function hud(p, mode, options) {
     if (h) {
       ctx.font = 'italic 40px ' + IMPACT;
       const w = ctx.measureText(h[0]).width + 90;
-      panel(960 - w / 2, 832, w, 70, navy, 18);
-      text(h[0], 966, 882, 40, h[1], 'center', IMPACT);
+      ctx.save();
+      ctx.translate(960, 1040);
+      ctx.scale(0.66, 0.66);
+      panel(-w / 2, -70, w, 70, navy, 18);
+      text(h[0], 6, -20, 40, h[1], 'center', IMPACT);
+      ctx.restore();
     }
   }
   const up = p.real - p.levelUp;

@@ -62,8 +62,8 @@ export function createProps(scene) {
       const board = new T.MeshStandardMaterial({ map: stripes('#252a38', '#ff9626', ''), roughness: 0.5 });
       board.map.wrapS = T.RepeatWrapping;
       board.map.repeat.set(4, 1);
-      add(g, box(15.8, 0.95, 0.5), board, 0, 0.5, 0).castShadow = true;
-      add(g, box(15.8, 0.08, 0.55), glow(0xff4024), 0, 1.02, 0);
+      add(g, box(19.6, 0.95, 0.5), board, 0, 0.5, 0).castShadow = true;
+      add(g, box(19.6, 0.08, 0.55), glow(0xff4024), 0, 1.02, 0);
     },
     drone(g) {
       g.userData.body = new T.Group();
@@ -94,7 +94,7 @@ export function createProps(scene) {
     pools[type] = Array.from({ length: count }, () => {
       const g = new T.Group();
       build[type](g);
-      if (type === 'mover') add(g, box(16, 0.05, 0.22), glow(0xffae3a, 0.5), 0, 0.05, 0).name = 'rail';
+      if (type === 'mover') add(g, box(20, 0.05, 0.22), glow(0xffae3a, 0.5), 0, 0.05, 0).name = 'rail';
       scene.add(g);
       return g;
     });
@@ -112,9 +112,9 @@ export function createProps(scene) {
     return g;
   });
   const arch = new T.Group();
-  for (const side of [-1, 1]) add(arch, box(0.8, 9, 1.2), steel, side * 7.6, 4.5, 0);
+  for (const side of [-1, 1]) add(arch, box(0.8, 9, 1.2), steel, side * 9.6, 4.5, 0);
   const sign = new T.MeshBasicMaterial({ map: stripes('#131c30', '#ffcf32', 'FINISH'), fog: false });
-  add(arch, box(16, 2.6, 0.6), sign, 0, 8.4, 0);
+  add(arch, box(20, 2.6, 0.6), sign, 0, 8.4, 0);
   scene.add(arch);
 
   return (p, t) => {

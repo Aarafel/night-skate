@@ -25,6 +25,34 @@ export function createEffects(scene) {
     return { m, life: 0, size: 1 };
   });
   let nextWave = 0;
+  // Impact flash: a small white star that is gone after a tenth of a second.
+  const stars = Array.from({ length: 4 }, () => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { age: { value: 0 }, turn: { value: 0 } },
+        vertexShader: `varying vec2 at;
+        void main(){
+          at = uv * 2. - 1.;
+          vec4 eye = modelViewMatrix * vec4(0., 0., 0., 1.);
+          eye.xy += position.xy * length(modelMatrix[0].xyz);
+          gl_Position = projectionMatrix * eye;
+        }`,
+        fragmentShader: `varying vec2 at; uniform float age, turn;
+        void main(){
+          float r = length(at), a = atan(at.y, at.x) + turn;
+          float spikes = pow(abs(cos(a * 2.)), 24.) + .6 * pow(abs(cos(a * 3.5 + 1.)), 40.);
+          float star = exp(-r * 9.) * 2. + spikes * exp(-r * 4.5);
+          gl_FragColor = vec4(vec3(1.5, 1.15, .85) * star * (1. - smoothstep(.7, 1., r)), 1. - age);
+        }`,
+      }),
+    );
+    m.visible = false;
+    m.renderOrder = 6;
+    scene.add(m);
+    return { m, life: 0, size: 1 };
+  });
+  let nextStar = 0;
   const flash = new THREE.PointLight(0xffffff, 0, 30, 1.5);
   scene.add(flash);
 
@@ -57,7 +85,21 @@ export function createEffects(scene) {
       w.size = size;
       w.life = 0.55;
     },
+    flash(x, y, z, size = 2) {
+      const s = stars[nextStar++ % stars.length];
+      s.m.position.set(x, y, z);
+      s.m.material.uniforms.turn.value = Math.random() * 6;
+      s.size = size;
+      s.life = 0.13;
+    },
     update(dt, speed) {
+      for (const s of stars) {
+        s.life -= dt;
+        s.m.visible = s.life > 0;
+        const u = 1 - s.life / 0.13;
+        s.m.material.uniforms.age.value = u * u;
+        s.m.scale.setScalar(s.size * (0.6 + 0.4 * u));
+      }
       flash.intensity *= Math.exp(-9 * dt);
       flash.position.z -= speed * dt;
       bits.forEach((b, i) => {

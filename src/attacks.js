@@ -8,9 +8,9 @@ const strike = (at, hits, info = {}) => ({ at, hits, done: false, ...info });
 export const ATTACKS = {
   // Two thirds of the road explode. One lane is safe.
   split(p, fast) {
-    const away = LANES.filter((x) => Math.abs(x - p.x) > 2.3);
+    const away = LANES.filter((x) => Math.abs(x - p.x) > 2.7);
     const safe = away[Math.floor(Math.random() * away.length)];
-    return { safe, strikes: [strike(fast ? 1.15 : 1.4, (q) => Math.abs(q.x - safe) > 2.3)] };
+    return { safe, strikes: [strike(fast ? 1.15 : 1.4, (q) => Math.abs(q.x - safe) > 2.7)] };
   },
   // A low shockwave across the whole road.
   wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y < 0.66, { wave: true })] }),
@@ -74,7 +74,7 @@ export function laserX(a) {
   const pass = t < a.sweep ? 0 : 1,
     u = pass ? (t - a.sweep - 0.4) / a.sweep : t / a.sweep;
   if (u < 0 || u > 1 || pass >= a.sweeps) return null;
-  return a.from * (pass ? -1 : 1) * (8.5 - 17 * clamp(u, 0, 1));
+  return a.from * (pass ? -1 : 1) * (10.2 - 20.4 * clamp(u, 0, 1));
 }
 
 // Move the attack forward. `onHit(strike, touched)` is called for each strike.

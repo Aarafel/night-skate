@@ -16,7 +16,8 @@ import { start, pause, mute, sound, ambience, playTrack } from './sound.js';
 import { robot } from './robot.js';
 import { nextPart } from './phong.js';
 
-// Address options: ?stage=3 starts at a stage (0 to 4), ?auto lets the robot play, ?fps shows the frame rate.
+// Address options: ?stage=3 starts at a stage (0 to 4), ?auto lets the robot play, ?fps shows the frame rate,
+// ?size=0 to 3 fixes the picture size (0 is the sharpest).
 const options = new URLSearchParams(location.search);
 const scene = new T.Scene();
 const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' });
@@ -64,7 +65,7 @@ function event(id, beat) {
   if (id === 'hit') {
     const heavy = beat === 4;
     effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, beat ? 46 : 16, beat ? 11 : 6, 0.12, speed);
-    if (beat) effects.ring(target.x, target.y, target.z + 0.8, 0xffd9a0, heavy ? 9 : 4, false);
+    if (beat) effects.flash(target.x, target.y, target.z + 0.9, heavy ? 3.4 : 2.1);
     freeze = heavy ? 0.1 : beat ? 0.055 : 0; // Stopping for a few frames makes the hit feel heavy.
     view.shake(heavy ? 0.9 : beat ? 0.5 : 0.12);
   } else if (id === 'hurt') {
@@ -78,6 +79,9 @@ function event(id, beat) {
   else if (id === 'charge') {
     effects.ring(x, 0.12, z, 0xff6a2c, 6);
     view.shake(0.2);
+  } else if (id === 'bounce') {
+    effects.burst(x + Math.sign(x) * 0.8, 0.8, z, 0x8fe8ff, 24, 7, 0.07, speed);
+    view.shake(0.25);
   } else if (id === 'heal') {
     effects.ring(x, 0.2, z, 0x59f08a, 5);
     effects.burst(x, 1, z, 0x59f08a, 30, 5, 0.08, speed);
@@ -115,7 +119,7 @@ function simulate(dt) {
     if (o.gone && !o.shown) {
       o.shown = true;
       effects.burst(o.x, 1.4, -o.s, o.type === 'drone' ? 0xff8a30 : 0xff5a30, 34, 9, 0.14, state.speed * 0.8);
-      effects.ring(o.x, 1.4, -o.s, 0xffb060, 4, false);
+      effects.flash(o.x, 1.5, -o.s, 2.2);
     }
   if (state.stage !== before) playTrack(stageId(state));
   if (state.result) {
@@ -153,7 +157,7 @@ function draw(dt) {
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, target, mode, finish);
   lighting(view.camera, p, clock, info.heat, info.golden);
-  reflect(renderer, view.camera, clock, info.actor.root, Number(info.golden), p.s, info.heat);
+  reflect(renderer, view.camera, clock, info.body, Number(info.golden), p.s, info.heat);
   const slow = !inMenu && (isSlow(p) || inCombo(p));
   present(scene, view.camera, clock, inMenu ? 0 : 0.25 * level(p), slow ? 0.22 : 0, Math.exp(-(p.real - p.hitReal) * 14) * 0.4);
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);
@@ -265,18 +269,26 @@ let last = performance.now(),
   fps = 60,
   frames = 0,
   elapsed = 0,
-  scale = 1;
-// Lower the resolution on slow computers, raise it again when there is time.
+  slowChecks = 0;
+// Picture sizes. Slow computers step down. Changing size causes a small stutter,
+// so it only happens after 2.5 slow seconds in a row and never goes back up.
+const SIZES = [1, 0.85, 0.7, 0.55];
+let size = 0;
+function setSize(index) {
+  size = Math.min(SIZES.length - 1, index);
+  renderer.setSize(Math.round(1920 * SIZES[size]), Math.round(1080 * SIZES[size]), false);
+}
+if (options.has('size')) setSize(Number(options.get('size')));
 function measure(seconds) {
   frames++;
   elapsed += seconds;
   if (elapsed < 1.25) return;
   fps = Math.round(frames / elapsed);
   frames = elapsed = 0;
-  const next = Math.min(1, Math.max(0.55, scale + (fps < 45 ? -0.12 : fps > 57 ? 0.05 : 0)));
-  if (next === scale) return;
-  scale = next;
-  renderer.setSize(Math.round(1920 * scale), Math.round(1080 * scale), false);
+  slowChecks = fps < 48 && mode === 'play' ? slowChecks + 1 : 0;
+  if (slowChecks < 2 || size === SIZES.length - 1 || options.has('size')) return;
+  slowChecks = 0;
+  setSize(size + 1);
 }
 function frame(now) {
   requestAnimationFrame(frame); // Ask for the next frame first, so one error cannot stop the game.
@@ -293,6 +305,18 @@ function frame(now) {
   draw(mode === 'paused' ? 0 : dt);
   measure(seconds);
 }
-if (options.has('debug')) window.game = { read: () => ({ state, mode, clock, fps, scale }), view, scene };
+if (options.has('debug')) window.game = { read: () => ({ state, mode, clock, fps, size }), view, scene, renderer };
+// Draw everything once, hidden things too. The graphics card then prepares all its
+// programs now, instead of stopping for a moment when an effect first appears.
+function warmUp() {
+  const hidden = [];
+  scene.traverse((o) => o.visible || hidden.push(o));
+  for (const o of hidden) o.visible = true;
+  view.camera.position.set(0, 3, 8);
+  view.camera.lookAt(0, 1, 0);
+  present(scene, view.camera, 0, 0, 0, 0);
+  for (const o of hidden) o.visible = false;
+}
+warmUp();
 document.querySelector('#load').remove();
 requestAnimationFrame(frame);

@@ -3,7 +3,7 @@
 import { cadence } from './skating.js';
 import { KICK, CONTACT } from './combat.js';
 import { BOSSES, startAttack, stepAttack } from './attacks.js';
-import { ROAD, clamp, ringX, ringS, ringValue, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
+import { ROAD, LANE, clamp, ringX, ringS, ringValue, layout, runLength, GATES, GATE_GAP, gateX, SEGMENT } from './course.js';
 
 export const STAGES = [
   { id: 'run', name: 'MOONLIGHT BRIDGE' },
@@ -19,6 +19,7 @@ export const COMBO_BEATS = [0.35, 0.75, 1.15, 1.95];
 export const COMBO_TIME = 2.3;
 export const COST = { spear: 5, control: 35 };
 export const MAX_HP = 5;
+export const DASH = { distance: LANE, rate: 15, guardEvery: 0.6, guard: 0.26 };
 export const RINGS_PER_HEAL = 100;
 // Homing attack: flight time, reach in metres, boss hits per jump, seconds until the boss can be hit again.
 export const HOMING = { time: 0.2, reach: 34, bossHits: 3, bossDamage: 3, bossRest: 5 };
@@ -33,7 +34,7 @@ export function fresh() {
     // Resources
     hp: MAX_HP, rings: 0, healRings: 0, healed: never, chaos: 0, superLeft: 0,
     // Moments when something last happened, used by rules and animation
-    dash: never, dashSide: 0, dashX: 0, hurt: never, strike: never, shot: never, spear: null,
+    dash: never, dashSide: 0, push: 0, guard: never, hurt: never, strike: never, shot: never, spear: null,
     superAt: never, superEnd: never, blast: never, combo: never, slowUntil: never, hitReal: never, levelUp: never,
     // Homing attack. `lunge` is how far he has flown to a boss (0 to 1).
     homing: null, lunge: 0, chain: 0, bossReady: 0, hang: never,
@@ -54,6 +55,9 @@ export const isSuper = (p) => p.superLeft > 0;
 export const isSlow = (p) => p.real < p.slowUntil;
 export const inCombo = (p) => p.real - p.combo < COMBO_TIME;
 export const level = (p) => (isSuper(p) ? 4 : p.chaos >= 67 ? 3 : p.chaos >= 34 ? 2 : 1);
+
+// A dash protects for a moment, but not again until 0.6 seconds have passed.
+export const isGuarded = (p) => p.real - p.guard < DASH.guard;
 
 export function say(p, text) {
   p.notice = text;
@@ -81,7 +85,7 @@ export function retry(p) {
   p.hp = MAX_HP;
   p.rings = Math.max(20, p.rings);
   p.chaos = 34;
-  p.superLeft = p.outro = p.x = p.y = p.vy = 0;
+  p.superLeft = p.outro = p.push = p.x = p.y = p.vy = 0;
   p.combo = p.strike = p.slowUntil = p.hurt = never;
   p.spear = null;
   p.result = '';
@@ -214,14 +218,17 @@ export function command(p, key, fx) {
   const fighting = p.boss && p.stageAge > 2.4;
   if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(key)) {
     const side = key === 'KeyD' || key === 'ArrowRight' ? 1 : -1;
-    if (p.tapKey === key && p.real - p.tapTime < 0.28 && p.real - p.dash > 0.6) {
-      p.dash = p.real;
-      p.dashSide = side;
-      p.dashX = p.x;
-      fx('launch');
-    }
+    const double = p.tapKey === key && p.real - p.tapTime < 0.28;
     p.tapKey = key;
-    p.tapTime = p.real;
+    p.tapTime = double ? never : p.real; // Each dash needs two new taps.
+    if (!double || kicking) return;
+    // `push` is the distance still to travel. A second dash adds to the first one.
+    if (p.push * side < 0) p.push = 0;
+    p.push = clamp(p.push + side * DASH.distance, -2 * DASH.distance, 2 * DASH.distance);
+    p.dash = p.real;
+    p.dashSide = side;
+    if (p.real - p.guard > DASH.guardEvery) p.guard = p.real;
+    fx('launch');
   } else if (key === 'Space') {
     if (kicking) return;
     if (p.y > 0) return startHoming(p, fx);
@@ -252,7 +259,7 @@ export function command(p, key, fx) {
     }
     p.side = p.boss.x > 0 ? -1 : 1;
     p.startX = p.x;
-    p.endX = clamp(p.boss.x, -5, 5);
+    p.endX = clamp(p.boss.x, -7, 7);
     p.vy = p.y = p.lunge = 0;
     p.homing = null;
     fx('snap');
@@ -318,8 +325,18 @@ function movePlayer(p, keys, dt, world, combo) {
   p.turn += (steer - p.turn) * ease(13);
   p.vx += (steer * (12.5 + level(p)) - p.vx) * ease(15);
   if (combo) p.vx = 0;
-  const dash = p.real - p.dash < 0.17 ? p.dashSide * 20 : 0;
-  p.x = clamp(p.x + (p.vx + dash) * dt, -ROAD, ROAD);
+  // A dash covers one lane: fast at first, then it slows down smoothly.
+  const dash = p.push * ease(DASH.rate);
+  p.push = Math.abs(p.push) < 0.02 || combo ? 0 : p.push - dash;
+  const wanted = p.x + p.vx * dt + dash;
+  p.x = clamp(wanted, -ROAD, ROAD);
+  if (wanted !== p.x && Math.abs(p.push) > 0.4) {
+    // Dashing into the wall: bounce back a little and lose 3% speed.
+    p.push = -Math.sign(wanted) * 1.5;
+    p.vx = 0;
+    p.speed *= 0.97;
+    fx('bounce');
+  }
   p.vy -= 30 * world;
   p.y = Math.max(0, p.y + p.vy * world);
   if (!p.y) {
@@ -345,7 +362,7 @@ function collectRings(p, fx) {
     addRings(p, ringValue(i), fx);
     p.score += 100 * ringValue(i);
     if (addChaos(p, ringValue(i) > 1 ? 4 : 1)) fx('charge');
-    else fx('ring');
+    else fx('ring', i % 8);
   }
 }
 
@@ -353,7 +370,7 @@ function touchObjects(p, world, fx) {
   for (const o of p.objects) {
     if (o.gone || o === p.homing?.target) continue;
     const d = o.s - p.s;
-    if (o.type === 'mover') o.x = 4.6 * Math.sin(p.time * 1.7 + o.id);
+    if (o.type === 'mover') o.x = LANE * Math.sin(p.time * 1.7 + o.id);
     if (o.hit || d > 1 || d < -2) continue;
     const near = Math.abs(o.x - p.x);
     if (o.type === 'pad') {
@@ -372,7 +389,7 @@ function touchObjects(p, world, fx) {
     if (isSuper(p) || (o.type === 'drone' && p.y > 0.35)) {
       smash(p, o, fx);
       if (o.type === 'drone' && p.y > 0.35) p.vy = 8;
-    } else if (p.real - p.dash > 0.22) {
+    } else if (!isGuarded(p)) {
       o.gone = p.real;
       hurt(p, fx);
     }
@@ -406,7 +423,7 @@ function fight(p, dt, world, combo, fx) {
   }
   // Follow the player. Eclipse skates just ahead, Doom floats further away.
   const doom = b.id === 'doom';
-  const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -2.9 : 2.9), -5.4, 5.4);
+  const goal = doom ? Math.sin(p.time * 0.6) * 3 : clamp(p.x + (b.count % 2 ? -3.2 : 3.2), -7, 7);
   b.gap += ((doom ? 21 : 6) - b.gap) * (1 - Math.exp(-2.6 * world));
 
   if (combo) {
@@ -445,7 +462,7 @@ function fight(p, dt, world, combo, fx) {
   const a = p.attack;
   const over = stepAttack(a, p, world, (s, touched) => {
     if (s !== a) fx(s.wave ? 'wave' : 'impact');
-    if (!touched || p.real - p.dash < 0.24) return;
+    if (!touched || isGuarded(p)) return;
     a.clean = false;
     hurt(p, fx);
   });

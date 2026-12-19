@@ -2,8 +2,9 @@
 // The bridge is straight. Distance `s` grows as Shadow skates towards -Z.
 import { randomSource } from './random.js';
 
-export const ROAD = 6.8; // Furthest the player can steer from the centre line.
-export const LANES = [-4.6, 0, 4.6];
+export const ROAD = 8.5; // Furthest the player can steer from the centre line.
+export const LANE = 5.6; // Width of one lane in metres.
+export const LANES = [-LANE, 0, LANE];
 export const RING_GAP = 10; // Metres between two rings.
 export const SEGMENT = 80; // One segment holds eight rings and one obstacle.
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

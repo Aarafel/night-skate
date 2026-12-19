@@ -16,6 +16,8 @@ export async function loadShadow(reference = null) {
   const cfg = CONFIG.shadow;
   const outlines = [],
     eyes = [];
+  // The burning edge on his fur: its colour and strength follow the chaos level.
+  const burn = { value: new THREE.Color(0, 0, 0) };
   const ink = new THREE.MeshBasicMaterial({ color: 0x030917, side: THREE.BackSide });
   const viewport = new THREE.Vector2();
   ink.onBeforeCompile = (shader) => {
@@ -61,7 +63,8 @@ export async function loadShadow(reference = null) {
     const radiant = Boolean(reference && /body|fur/.test(mat.name));
     mat.customProgramCacheKey = () => mat.name + Boolean(reference);
     mat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
+      shader.uniforms.burn = burn;
+      shader.fragmentShader = 'uniform vec3 burn;\n' + shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
         vec3 viewDir = normalize(vViewPosition);
@@ -74,6 +77,7 @@ export async function loadShadow(reference = null) {
         vec3 edge = mix(vec3(.51,.69,.88),vec3(1.,.77,.52),smoothstep(-.25,.85,-normal.x));
         outgoingLight = outgoingLight*.84 + diffuseColor.rgb*.22 + silk + edge*rim*${cfg.rim};
         ${radiant ? 'outgoingLight = outgoingLight * vec3(.92,.62,.38) + pow(1.-facing,2.) * vec3(1.,.54,.18) + pow(1.-facing,4.) * vec3(.46,.53,.9) + diffuseColor.rgb * vec3(.15,.085,.04);' : ''}
+        outgoingLight += burn * pow(1.-facing, 4.);
         #include <opaque_fragment>
       `,
       );
@@ -296,9 +300,11 @@ export async function loadShadow(reference = null) {
     toes: [joint('Toe_R'), joint('Toe_L')],
     heels,
     restAngles,
-    chest: joint('Spine'),
+    bone: joint,
     // Eyes turn from natural to burning red with the chaos level.
-    glowEyes(heat) {
+    setHeat(heat, golden) {
+      const edge = THREE.MathUtils.smoothstep(heat, 0.2, 1);
+      burn.value.setHex(golden ? 0xffc860 : 0xff5838).multiplyScalar(edge * (golden ? 0.5 : 1.3));
       const k = THREE.MathUtils.smoothstep(heat, 0.4, 1);
       for (const eye of eyes) eye.emissive.setRGB(0.46 + 1.5 * k, 0.38 + 0.1 * k, 0.32);
     },
