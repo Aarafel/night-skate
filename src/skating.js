@@ -110,6 +110,7 @@ export function skate({ t, skateTime, skating, air, pace, state, progress, strik
   // Roll: into his own curves, and more into the turns of the player.
   const roll = CARVE.roll * carve - 0.13 * heading * (1 - 0.6 * sharp);
 
+  pivot.position.y = 0; // start from the road: the model code lifts him until his lowest shoe touches it
   pivot.position.x += (now(GAITS.sway) * path * (1 - 0.4 * sharp) - pivot.position.x) * blend;
   if (!kick) pivot.rotation.y += (0.2 * heading * (1 - 0.6 * sharp) - pivot.rotation.y) * blend;
   pivot.rotation.z += (roll * 0.4 - pivot.rotation.z) * blend;
