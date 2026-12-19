@@ -84,6 +84,12 @@ export function retry(p) {
   p.tries = (p.tries || 0) + 1;
   if (p.boss) p.boss.hp = p.boss.max = Math.round(p.boss.max * 0.8 ** p.tries);
 }
+// Start at any stage with some power, to practise it.
+export function practice(p, stage) {
+  enterStage(p, stage);
+  p.rings = 80;
+  p.chaos = 60;
+}
 export function rank(p) {
   const dodged = p.attacks ? p.dodges / p.attacks : 0;
   const n = 50 * dodged + Math.max(0, 30 - 5 * p.hits) + Math.min(20, p.pickups / 9) - 15 * p.deaths;
@@ -365,7 +371,6 @@ function fight(p, dt, world, combo, fx) {
     const pool = (rage ? b.two : b.one).filter((k) => k !== b.last);
     b.last = (!rage && b.first[b.count]) || pool[Math.floor(Math.random() * pool.length)];
     b.count++;
-    p.attacks++;
     p.attack = startAttack(b.last, p, rage);
     fx('attack', b.last);
     return;
@@ -379,6 +384,7 @@ function fight(p, dt, world, combo, fx) {
   });
   if (!over || p.result) return;
   p.attack = null;
+  p.attacks++;
   b.rest = rage ? 1.15 : 1.6;
   if (!a.clean) return;
   // A clean dodge opens the guard and charges Chaos.

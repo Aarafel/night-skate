@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import * as THREE from 'three';
-import { floorAt } from './course.js';
+const floorAt = () => 0; // The bridge is flat.
 
 // Store each heel's contact path in world space. A lifted boot leaves its old
 // mark on the road instead of pulling the ribbon up through the character.
@@ -81,7 +81,7 @@ export function createTrails(scene) {
     const life = actor.skates
       ? airborne
         ? 0.215
-        : CONFIG.shadow.jetLife * (p.boost ? 1.2 : 1)
+        : CONFIG.shadow.jetLife * (1 + 1.6 * p.heat)
       : p.boost
         ? 0.23
         : 0.115;

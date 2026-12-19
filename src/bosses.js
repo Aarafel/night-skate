@@ -1,0 +1,250 @@
+// Shows both bosses and draws every attack: the warning on the road, then the hit.
+import * as T from 'three';
+import { eclipse } from './eclipse.js';
+import { loadDoom } from './doom.js';
+import { laserX } from './attacks.js';
+import { CONTACT } from './combat.js';
+const { smoothstep: smooth, lerp } = T.MathUtils;
+
+const additive = { transparent: true, depthWrite: false, blending: T.AdditiveBlending };
+const plain = 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+
+// Red warning zone: cracks, moving arrows, and a light that grows until the hit.
+function dangerMaterial() {
+  return new T.ShaderMaterial({
+    ...additive,
+    uniforms: { charge: { value: 0 }, clock: { value: 0 } },
+    vertexShader: plain,
+    fragmentShader: `varying vec2 v;uniform float charge,clock;
+    void main(){
+      float x=abs(v.x-.5)*2., y=v.y*40.;
+      float crack=.7+.1*sin(y*1.7)+.05*sin(6.*y);
+      float lines=exp(-60.*abs(x-crack))+1.6*exp(-70.*abs(x-.97));
+      float arrows=smoothstep(.75,1.,sin((y+x*2.2)*1.9-clock*11.));
+      float flash=step(.8,charge)*(.5+.5*sin(clock*60.));
+      float light=.16+.3*charge+lines+.3*arrows+.35*flash;
+      light*=smoothstep(0.,.12,v.y)*smoothstep(0.,.05,1.-v.y);
+      gl_FragColor=vec4(vec3(1.5,.09,.045)+.3*lines,light*.8);
+    }`,
+  });
+}
+// Moving flames, used by shockwaves, the slam pillar and the meteor tails.
+function flameMaterial(outer, inner) {
+  return new T.ShaderMaterial({
+    ...additive,
+    side: T.DoubleSide,
+    uniforms: { clock: { value: 0 }, power: { value: 1 }, outer: { value: new T.Color(outer) }, inner: { value: new T.Color(inner) } },
+    vertexShader: plain,
+    fragmentShader: `varying vec2 v;uniform float clock,power;uniform vec3 outer,inner;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.5);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+    void main(){
+      float n=noise(vec2(v.x*22.,v.y*3.-clock*9.))*.65+noise(vec2(v.x*55.,v.y*7.-clock*15.))*.35;
+      float flame=smoothstep(v.y*.95,v.y*.95+.35,n+.22);
+      float base=exp(-v.y*9.);
+      gl_FragColor=vec4(mix(outer,inner,n*n+base)*1.6,(flame*(1.-v.y*.6)+base)*power);
+    }`,
+  });
+}
+
+export async function createBosses(scene, effects) {
+  const rival = await eclipse(scene),
+    doom = await loadDoom(scene);
+  const add = (geometry, material) => {
+    const m = new T.Mesh(geometry, material);
+    m.visible = false;
+    m.frustumCulled = false;
+    scene.add(m);
+    return m;
+  };
+  const basic = (color, opacity = 1) =>
+    new T.MeshBasicMaterial({ color, fog: false, ...(opacity < 1 ? { ...additive, opacity } : {}) });
+  const flat = -Math.PI / 2;
+  const zones = [0, 1].map(() => add(new T.PlaneGeometry(1, 46).rotateX(flat), dangerMaterial()));
+  const wave = add(new T.PlaneGeometry(16, 1.5), flameMaterial(0xb011ff, 0xffa0ff));
+  const waveFloor = add(new T.PlaneGeometry(16, 5).rotateX(flat), basic(0xd040ff, 0.25));
+  const pillar = add(new T.CylinderGeometry(3.4, 3.9, 15, 36, 1, true), flameMaterial(0xff1c06, 0xffc060));
+  // The laser is one unit long along Z, then stretched from Doom's eye to the road.
+  const beam = (r, material) =>
+    add(new T.CylinderGeometry(r * 0.7, r, 1, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), material);
+  const beamCore = beam(0.2, basic(0xfff1dc)),
+    beamGlow = beam(0.6, basic(0xff2408, 0.5)),
+    beamSpot = add(new T.CircleGeometry(1.5, 32).rotateX(flat), basic(0xff5a20, 0.75));
+  // Rocks (Doom) and spears (Eclipse) share one pool of eight.
+  const shots = Array.from({ length: 8 }, () => ({
+    rock: add(
+      new T.IcosahedronGeometry(0.95, 1),
+      new T.MeshStandardMaterial({ color: 0x2a1512, emissive: 0xff3a08, emissiveIntensity: 1.1, roughness: 1, flatShading: true }),
+    ),
+    tail: add(new T.ConeGeometry(0.85, 7, 14, 1, true).translate(0, 3.9, 0), flameMaterial(0xff2a04, 0xffd070)),
+    spear: add(new T.ConeGeometry(0.2, 3.4, 8).rotateX(Math.PI / 2), basic(0xf2a5ff)),
+    mark: add(new T.RingGeometry(1.15, 1.5, 40).rotateX(flat), basic(0xff4a1c, 0.95)),
+    fill: add(new T.CircleGeometry(1.5, 40).rotateX(flat), basic(0xff2a10, 0.35)),
+  }));
+  const everything = [zones, wave, waveFloor, pillar, beamCore, beamGlow, beamSpot, shots.map(Object.values)].flat(3);
+  const aim = new T.Vector3(),
+    eye = new T.Vector3(),
+    target = new T.Vector3();
+
+  function drawZone(i, x, width, charge, t, z) {
+    const m = zones[i];
+    m.visible = true;
+    m.scale.x = width;
+    m.position.set(x, 0.09, z - 14);
+    m.material.uniforms.charge.value = charge;
+    m.material.uniforms.clock.value = t;
+  }
+  // The wave leaves the boss 0.75 s before it reaches the player.
+  function drawWave(strike, a, z, gap, t) {
+    const u = (a.age - strike.at + 0.75) / 0.75;
+    if (u < 0 || u > 1.3) return;
+    const at = z - lerp(gap, 0, u);
+    wave.visible = waveFloor.visible = true;
+    wave.position.set(0, 0.75, at);
+    wave.scale.y = 0.4 + 0.6 * smooth(u, 0, 1);
+    wave.material.uniforms.clock.value = t;
+    waveFloor.position.set(0, 0.1, at + 1.6);
+  }
+  function drawLaser(a, t, z) {
+    const x = laserX(a),
+      warning = x === null && a.age < a.start;
+    if (x === null && !warning) return;
+    doom.head.getWorldPosition(eye);
+    eye.z += 1.2;
+    aim.set(x ?? a.from * 8.5, 0.05, z - 0.4);
+    for (const m of [beamCore, beamGlow]) {
+      m.visible = m === beamCore || !warning;
+      m.position.copy(eye);
+      m.lookAt(aim);
+      const thick = warning ? 0.25 : 1 + 0.15 * Math.sin(t * 70);
+      m.scale.set(thick, thick, eye.distanceTo(aim));
+    }
+    beamSpot.visible = !warning;
+    beamSpot.position.set(aim.x, 0.12, aim.z);
+    beamSpot.scale.setScalar(0.8 + 0.25 * Math.sin(t * 50));
+  }
+  function drawSlam(a, t, z) {
+    const hit = a.strikes[0].at,
+      after = a.age - hit;
+    if (after < 0.1) drawZone(0, a.side * 3.9, 8, a.age / hit, t, z);
+    pillar.visible = after > -0.12 && after < 0.6;
+    if (!pillar.visible) return;
+    pillar.position.set(a.side * 4.2, 7, z - 3.5);
+    pillar.scale.setScalar(0.5 + 0.5 * smooth(after, -0.12, 0.05));
+    pillar.material.uniforms.clock.value = t;
+    pillar.material.uniforms.power.value = 1 - smooth(after, 0.1, 0.6);
+  }
+  // Aimed shots hit the road ahead, then the player reaches that spot.
+  function drawShot(s, i, a, p, t, z) {
+    if (s.x === undefined || a.age > s.at + 0.1) return;
+    const shot = shots[i % shots.length],
+      left = s.at - a.age, // Seconds until the player arrives.
+      ground = z - left * p.speed,
+      fall = smooth(1 - left / s.aim, 0, 0.6);
+    shot.mark.visible = shot.fill.visible = true;
+    shot.mark.position.set(s.x, 0.13, ground);
+    shot.fill.position.set(s.x, 0.12, ground);
+    shot.fill.scale.setScalar(Math.max(0.05, fall));
+    if (a.kind === 'meteors') {
+      shot.rock.visible = shot.tail.visible = true;
+      shot.rock.position.set(s.x + (1 - fall) * 5, 0.5 + 24 * (1 - fall), ground - (1 - fall) * 8);
+      shot.rock.rotation.set(t * 5, t * 3 + i, 0);
+      shot.tail.position.copy(shot.rock.position);
+      shot.tail.scale.setScalar(fall < 1 ? 1 : 0.55);
+      shot.tail.material.uniforms.clock.value = t + i;
+    } else {
+      const u = 1 - left / s.aim;
+      shot.spear.visible = true;
+      shot.spear.position.set(lerp(p.boss.x, s.x, u), lerp(2, 0.8, u), z - p.boss.gap * (1 - u));
+      shot.spear.lookAt(aim.set(s.x, 0.8, z + 2));
+    }
+  }
+  function drawAttack(p, a, t) {
+    const z = -p.s,
+      first = a.strikes[0];
+    if (a.safe !== undefined && a.age < first.at + 0.12) {
+      const charge = a.age / first.at;
+      // Cover everything except the safe lane.
+      if (a.safe === 0) {
+        drawZone(0, -5.1, 5.2, charge, t, z);
+        drawZone(1, 5.1, 5.2, charge, t, z);
+      } else drawZone(0, -Math.sign(a.safe) * 2.5, 10.4, charge, t, z);
+    }
+    if (a.kind === 'rush') drawZone(0, a.lane, 3.1, a.age / first.at, t, z);
+    if (a.kind === 'slam') drawSlam(a, t, z);
+    if (a.kind === 'laser') drawLaser(a, t, z);
+    for (const s of a.strikes) if (s.wave) drawWave(s, a, z, p.boss.gap, t);
+    a.strikes.filter((s) => s.aim).forEach((s, i) => drawShot(s, i, a, p, t, z));
+  }
+
+  function poseEclipse(p, a, t, hit, falling) {
+    const b = p.boss,
+      z = -p.s;
+    const recoil = hit ? smooth(hit.u, CONTACT, 1) : 0,
+      intro = smooth(p.stageAge, 0, 2);
+    const first = a?.strikes[0],
+      jumpWave = a?.strikes.find((s) => s.wave);
+    const wind = a ? smooth(a.age, 0, first.at) : 0;
+    const rush = a?.kind === 'rush' ? smooth(a.age, first.at * 0.62, first.at) : 0;
+    const leap = jumpWave ? Math.sin(Math.PI * smooth(a.age, jumpWave.at - 1.25, jumpWave.at - 0.65)) : 0;
+    const knock = hit?.combo ? (hit.beat === 3 ? 7 : 0.8) : 5;
+    const gap = hit ? 1.6 + knock * recoil : lerp(b.gap, -3, rush);
+    rival.root.position.set(
+      hit ? p.endX : lerp(b.x, a?.lane ?? b.x, rush),
+      2 * leap + 5 * (1 - intro) * Math.abs(Math.sin(intro * 6)) + falling * 5 + 0.5 * Math.sin(recoil * Math.PI),
+      z - gap - falling * 26,
+    );
+    // He looks back at the player while he prepares an attack.
+    const look = a && !hit ? smooth(a.age, 0, 0.3) * (1 - rush) : 1 - intro;
+    rival.root.rotation.set(
+      -0.6 * Math.sin(recoil * Math.PI) - falling * 9,
+      Math.PI * (1 - 0.82 * look) + 0.6 * recoil,
+      falling * 5,
+    );
+    rival.pose(t, p.speed, wind, recoil, hit ? smooth(p.real - p.hitReal, 0.02, 0.4) : 0, {
+      look: 0,
+      phase: p.skate + 0.21,
+      body: { grounded: true, speed: p.speed },
+      steer: 0,
+      kind: a?.kind === 'rush' ? 2 : jumpWave ? 1 : 0,
+    });
+    target.set(rival.root.position.x, rival.root.position.y + 1.35, rival.root.position.z);
+  }
+  function poseDoom(p, a, t, hit, falling) {
+    const b = p.boss,
+      recoil = hit ? smooth(hit.u, CONTACT, 1) : 0,
+      intro = smooth(p.stageAge, 0.2, 2.4);
+    // He rises out of the flood, floats, and sinks back when he is beaten.
+    const y = lerp(-9, 6.2, intro) + 0.45 * Math.sin(t * 1.5) - falling * 14;
+    doom.root.position.set(b.x + (p.outro ? Math.sin(t * 60) * 0.25 : 0), y, -p.s - b.gap - 1.5 * recoil);
+    doom.root.rotation.set(falling * 0.5, Math.atan2(p.x - b.x, b.gap) * 0.6, 0.05 * Math.sin(t));
+    doom.pose(t, a, Math.exp(-(p.real - p.hitReal) * 6), b.hp <= b.max / 2);
+    target.copy(doom.root.position);
+    target.y += 1.6;
+    target.z += 1.9;
+  }
+
+  return {
+    // Returns the point where a kick should land.
+    update(p, t, hit) {
+      for (const m of everything) m.visible = false;
+      const b = p.boss,
+        a = p.attack;
+      rival.root.visible = b?.id === 'eclipse';
+      doom.root.visible = b?.id === 'doom';
+      if (!b) return target.set(p.x, 1, -p.s - 5);
+      const falling = p.outro ? smooth(2.6 - p.outro, 0.5, 2.6) : 0;
+      if (b.id === 'eclipse') poseEclipse(p, a, t, hit, falling);
+      else poseDoom(p, a, t, hit, falling);
+      if (p.outro && Math.random() < 0.22) {
+        // A beaten boss bursts apart step by step.
+        const x = target.x + (Math.random() - 0.5) * 5,
+          y = target.y + Math.random() * 4;
+        effects.burst(x, y, target.z + 1, b.id === 'doom' ? 0xff5420 : 0xc24dff, 24, 10, 0.14, p.speed * 0.6);
+      }
+      if (a && !hit) drawAttack(p, a, t);
+      return target;
+    },
+  };
+}

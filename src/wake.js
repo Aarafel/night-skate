@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { height, waterDepth } from './course.js';
+import { waterDepth } from './course.js';
+const height = () => 0; // The bridge is flat.
 
 // A fixed particle pool keeps spray allocations independent of frame rate.
 export function createWake(scene) {
@@ -33,7 +34,7 @@ export function createWake(scene) {
   // Ribbons follow the recent world-space path of each boot and wrist.
   const tracks = Array.from({ length: 6 }, (_, index) => {
     const foam = index >= 4;
-    const geometry = new THREE.PlaneGeometry(1, 1, 1, 39);
+    const geometry = new THREE.PlaneGeometry(1, 1, 1, 63);
     const material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       transparent: true,
@@ -91,14 +92,15 @@ export function createWake(scene) {
     const dt = last < 0 ? 0 : t - last;
     last = t;
     const skating = p.grounded && p.moving && !p.charge;
-    const wet = skating ? waterDepth(p.s) : 0;
-    const intensity = skating ? THREE.MathUtils.smoothstep(p.speed, CONFIG.chaos.threshold, 39) : 0;
+    const wet = skating ? waterDepth() : 0;
+    // Heat comes from the chaos level: no lightning when calm, long bolts at level 3.
+    const intensity = skating ? p.heat : 0;
     lamp.position.set(p.x, p.y + 0.48, -p.s + 0.4);
     lamp.intensity = p.superTime ? 2.6 : intensity * 2.7;
     lamp.color.setHex(p.superTime ? 0xffbe38 : 0xff4218);
     tracks.forEach(({ mesh, points, foam, side }, i) => {
       const active = foam ? wet : intensity > 0;
-      const life = foam ? 0.42 : 0.18;
+      const life = foam ? 0.42 : 0.1 + 0.22 * p.heat;
       if (active && dt > 0) {
         const marker = i < 2 ? actor.heels[i] : i < 4 ? actor.hands[i - 2] : actor.root;
         marker.getWorldPosition(foot);
@@ -106,7 +108,7 @@ export function createWake(scene) {
         if (foam || i < 2) foot.y = height(-foot.z) + 0.09;
         points.unshift({ x: foot.x, y: foot.y, z: foot.z, t, angle: p.angle });
       }
-      while (points.length && (points.length > 40 || t - points.at(-1).t > life)) points.pop();
+      while (points.length && (points.length > 64 || t - points.at(-1).t > life)) points.pop();
       mesh.visible = points.length > 1;
       if (!mesh.visible) return;
       const { geometry, material } = mesh;

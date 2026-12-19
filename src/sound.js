@@ -1,6 +1,15 @@
-export const music = new Audio('./music.m4a');
-music.volume = 0.28;
-music.loop = true;
+// One track for running, one for each boss. Only one plays at a time.
+const track = (file) => Object.assign(new Audio(file), { loop: true, volume: 0 });
+const tracks = { run: track('./music.m4a'), eclipse: track('./phase1.m4a'), doom: track('./phase2.m4a') };
+let music = tracks.run;
+export function playTrack(stage) {
+  const next = tracks[stage] || tracks.run;
+  if (next === music) return;
+  music.pause();
+  music = next;
+  music.currentTime = 0;
+  if (context) music.play().catch(console.warn);
+}
 let context,
   bus,
   muted = false;
@@ -52,12 +61,16 @@ export function start(restart) {
         .catch(console.warn);
   }
   context.resume();
-  if (restart) music.currentTime = 18;
+  if (restart) {
+    music.pause();
+    music = tracks.run;
+    music.currentTime = 18;
+  }
   music.play().catch(console.warn);
 }
 export function mute() {
   muted = !muted;
-  music.muted = muted;
+  for (const m of Object.values(tracks)) m.muted = muted;
   return muted;
 }
 export function pause() {
@@ -67,15 +80,15 @@ export function pause() {
 export function sound(id, beat = 0) {
   if (muted || !context) return;
   const t = context.currentTime;
-  if (id === 'launch' || id === 'explosion') {
-    const duration = id === 'launch' ? 0.48 : 0.88;
+  if (['launch', 'explosion', 'impact', 'wave', 'defeat'].includes(id)) {
+    const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9 }[id] || 0.88;
     const src = context.createBufferSource(),
       filter = context.createBiquadFilter(),
       gain = context.createGain();
     src.buffer = noise;
-    filter.frequency.value = duration < 0.5 ? 2600 : 840;
+    filter.frequency.value = id === 'launch' ? 2600 : 840;
     filter.frequency.exponentialRampToValueAtTime(95, t + duration);
-    gain.gain.value = duration < 0.5 ? 0.48 : 2.6;
+    gain.gain.value = { launch: 0.4, impact: 0.8, wave: 0.6 }[id] || 2.2;
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
     src.connect(filter).connect(gain).connect(filterFX);
     src.start();
@@ -95,10 +108,8 @@ export function sound(id, beat = 0) {
     vol = context.createGain();
   const freq =
     {
-      rush: 180,
-      split: 660,
-      barrage: 470,
-      wave: 95,
+      attack: 240,
+      rage: 70,
       charge: 350,
       release: 875,
       perfect: 1045,
@@ -106,7 +117,6 @@ export function sound(id, beat = 0) {
       gate: 840,
       win: 420,
       open: 640,
-      alert: 304,
       hurt: 145,
       jump: 260,
       hit: [103, 215, 157, 268, 81][beat],
@@ -125,24 +135,19 @@ export function sound(id, beat = 0) {
 }
 
 let hum, humGain, filterFX, air, noise, engine, level, pan, echo;
+// Background layers that follow the game every frame. Pass null to silence them.
 export function ambience(p) {
-  const t = p?.time || 0,
-    active = p && !muted;
+  if (!context) return;
+  const on = p && !muted,
+    slow = p && (p.real < p.slowUntil || p.real - p.combo < 2.3),
+    drone = p && p.objects.find((o) => o.type === 'drone' && !o.gone && o.s > p.s && o.s - p.s < 45);
   const set = (param, v) => param.setTargetAtTime(v, context.currentTime, 0.065);
-  set(humGain.gain, active && t >= p.superAt && t < 55 ? 0.048 + 0.014 * Math.sin(t * 9) : 0);
-  set(air.gain, active ? p.speed * 0.002 : 0);
-  set(level.gain, active && t > 2 && t < 18 ? 0.048 : 0);
-  set(engine.frequency, 127 + 19 * Math.sin(t * 3) + 35 * Math.sin(t));
-  set(pan.pan, t > 14 ? 0.75 : Math.sin(t * 1.4));
-  set(echo.gain, active && p.s > 161 && p.s < 361 ? 0.22 : 0);
-  const slow = p && (p.real < p.slowUntil || p.real - p.combo < 2.3);
+  set(humGain.gain, on && p.superLeft > 0 ? 0.045 : 0);
+  set(air.gain, on ? p.speed * 0.0022 : 0);
+  set(level.gain, on && drone ? 0.04 : 0);
+  set(pan.pan, drone ? Math.max(-1, Math.min(1, (drone.x - p.x) / 6)) : 0);
+  // Chaos Control muffles everything, as if under water.
   set(filterFX.frequency, slow ? 950 : 20000);
-  music.volume =
-    p && t > 39.5 && t < 40.48
-      ? 0.05
-      : p && p.real - p.combo > 1.76 && p.real - p.combo < 1.95
-        ? 0
-        : slow
-          ? 0.075
-          : 0.28 - 0.16 * Math.max(0, 1 - Math.abs(t - 18) / 1.2);
+  const goal = !p ? 0.12 : slow ? 0.08 : p.outro ? 0.1 : 0.3;
+  music.volume += (goal - music.volume) * 0.06;
 }

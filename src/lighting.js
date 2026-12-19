@@ -1,123 +1,156 @@
-import { center as roadCenter } from './course.js';
-import { mist } from './mist.js';
-import { CONFIG } from './config.js';
+// Lights, sky, rain, embers and the soft light cones under the street lamps.
 import * as THREE from 'three';
+import { CONFIG } from './config.js';
+import { mood, sunDirection } from './mood.js';
+import { randomSource } from './random.js';
 
-export function setupLighting(scene) {
-  const air = mist(scene);
-  scene.fog = new THREE.FogExp2(CONFIG.city.fog, 0.011);
-  scene.add(new THREE.HemisphereLight(0xafcfff, 0x92a6bf, CONFIG.city.fill));
-  const sun = new THREE.DirectionalLight(0xc1d9ff, 2.33);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 120 });
-  sun.shadow.normalBias = 0.015;
-  sun.shadow.bias = -0.00025;
-  scene.add(sun, sun.target);
-  const lamps = [0x7bcfff, 0xffba7f].map((color) => new THREE.PointLight(color, 36, 12, 2));
-  const bounce = new THREE.PointLight(0xff431e, 0, 4.6, 2);
-  scene.add(...lamps, bounce);
-  const rim = new THREE.DirectionalLight(0xbdd5e5, 0.65);
-  rim.position.set(4, 3, -6);
-  scene.add(rim);
-
-  // Use the view direction for a horizon gradient independent of camera position.
+function makeSky(scene) {
+  const uniforms = {
+    horizon: { value: mood.horizon }, zenith: { value: mood.zenith }, disc: { value: mood.disc },
+    ray: { value: mood.ray }, sun: { value: sunDirection }, size: { value: 1 }, dark: { value: 0 }, clock: { value: 0 },
+  };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(190, 40, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      vertexShader: `
-      varying vec3 direction;
-      void main() {
-        direction = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-      }`,
-      fragmentShader: `
-      varying vec3 direction;
+      uniforms,
+      vertexShader: `varying vec3 direction;
+      void main(){ direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec3 direction;
+      uniform vec3 horizon,zenith,disc,ray,sun; uniform float size,dark,clock;
       float hash(vec2 i){return fract(sin(dot(i,vec2(23.1,78.9)))*43758.54);}
-      float cloud(vec2 p){
-        vec2 i=floor(p), f=fract(p);
-        f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-                   mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
-      }
-      void main() {
-        vec3 dir = normalize(direction);
-        float h = max(0.,dir.y);
-        vec3 horizon = vec3(.069,.115,.295);
-        vec3 blue = mix(vec3(.02,.036,.136),vec3(.003,.006,.035),smoothstep(.05,.76,h));
-        vec3 skyColor = mix(horizon,blue,smoothstep(0.,.24,h));
-        float sun = max(0.,dot(dir,normalize(vec3(-.125,.149,-1.))));
-        vec2 layer=dir.xz/max(.06,h)*vec2(1.6,3.);
-        float vapor = cloud(layer)*.58+cloud(layer*2.35)*.29+cloud(layer*5.)*.13;
-        skyColor=mix(skyColor,vec3(.084,.107,.225),smoothstep(.42,.75,vapor)*smoothstep(.05,.26,h)*.78);
-        skyColor+=vec3(.84,.96,1.)*smoothstep(.9987,.99885,sun);
-        gl_FragColor = vec4(skyColor + vec3(.17,.35,.77)*(pow(sun,42.)*.44+pow(sun,850.)),1.);
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+      void main(){
+        vec3 dir=normalize(direction);
+        float h=max(0.,dir.y);
+        vec3 c=mix(horizon*.55,zenith,smoothstep(0.,.42,h));
+        // Clouds: three layers of noise, drifting.
+        vec2 p=dir.xz/max(.06,h)*vec2(1.6,3.)+vec2(clock*.04,clock*.1);
+        float vapor=noise(p)*.58+noise(p*2.35)*.29+noise(p*5.)*.13;
+        c=mix(c,horizon*.75,smoothstep(.42,.8,vapor)*smoothstep(.04,.2,h)*.7);
+        // Moon or sun with a glow. During the Eclipse stage its middle goes black.
+        float angle=acos(clamp(dot(dir,sun),-1.,1.));
+        float r=.05*size;
+        float full=1.-smoothstep(r*.97,r,angle);
+        float shade=1.-smoothstep(r*.86,r*.93,angle);
+        c=mix(c,disc*1.6*(1.-.12*noise(dir.xy*60.)),full);
+        c=mix(c,vec3(.01,0.,.02),shade*dark);
+        c+=ray*(.55*exp(-angle*7./size)+.5*exp(-max(0.,angle-r)*28./size)*(1.-shade*dark));
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
     }),
   );
   sky.renderOrder = -1;
   scene.add(sky);
-  const evening = new THREE.Color(CONFIG.city.fog),
-    storm = new THREE.Color(0x253345);
-  const harbor = new THREE.Color(0x155675),
-    factory = new THREE.Color(0x584056);
-  const rainGeo = new THREE.BufferGeometry();
-  const drops = [];
-  for (let i = 0; i < 960; i++) {
-    const x = Math.random() * 30 - 15,
-      y = Math.random() * 24,
-      z = Math.random() * 46 - 35;
-    drops.push(x, y, z, x + 0.06, y - 0.48, z + 0.08);
+  return { sky, uniforms };
+}
+
+// Cones of lit fog. The shader fades them towards the ground and the edges.
+function makeLampCones(scene) {
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { tint: { value: mood.ray }, clock: { value: 0 } },
+    vertexShader: `varying float h,depth,rim;varying vec3 w;
+    void main(){ h=clamp(position.y/9.4+.5,0.,1.); vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.); w=wp.xyz; vec4 e=viewMatrix*wp; depth=-e.z;
+      vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*normal); rim=abs(dot(n,normalize(-e.xyz))); gl_Position=projectionMatrix*e; }`,
+    fragmentShader: `varying float h,depth,rim;varying vec3 w;uniform vec3 tint;uniform float clock;
+    void main(){
+      float dust=.75+.25*sin(w.z*.7+clock*2.)*sin(w.y*2.1-clock);
+      float a=.17*pow(h,1.6)*pow(rim,1.6)*dust*smoothstep(1.5,9.,depth)*(1.-smoothstep(60.,115.,depth));
+      gl_FragColor=vec4(tint*1.2,a);
+    }`,
+  });
+  const cones = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 2.9, 9.4, 18, 1, true), material, 12);
+  cones.frustumCulled = false;
+  scene.add(cones);
+  const m = new THREE.Matrix4();
+  return (s, t) => {
+    material.uniforms.clock.value = t;
+    for (let i = 0; i < 12; i++) {
+      const z = (Math.floor(s / 25) + Math.floor(i / 2)) * 25;
+      cones.setMatrixAt(i, m.makeTranslation(i % 2 ? 5.56 : -5.56, 4.8, -z));
+    }
+    cones.instanceMatrix.needsUpdate = true;
+  };
+}
+
+function makeWeather(scene) {
+  const random = randomSource(12);
+  const lines = [];
+  for (let i = 0; i < 900; i++) {
+    const x = random() * 30 - 15, y = random() * 24, z = random() * 46 - 35;
+    lines.push(x, y, z, x + 0.05, y - 0.55, z + 0.5);
   }
-  rainGeo.setAttribute('position', new THREE.Float32BufferAttribute(drops, 3));
+  const rainShape = new THREE.BufferGeometry();
+  rainShape.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
   const rain = new THREE.LineSegments(
-    rainGeo,
-    new THREE.LineBasicMaterial({
-      transparent: true,
-      opacity: 0.24,
-      color: 0xaabfd4,
-      depthWrite: false,
-    }),
+    rainShape,
+    new THREE.LineBasicMaterial({ transparent: true, color: 0xb5d5ea, depthWrite: false }),
   );
-  scene.add(rain);
-  return (camera, z, time, position, p) => {
-    bounce.position.copy(position);
-    bounce.position.y += 0.42;
-    bounce.position.z += 0.42;
-    bounce.color.setHex(p.superTime ? 0xffb636 : 0xff3619);
-    bounce.intensity = p.superTime ? (p.dash ? 3.9 : 1.85) : p.kick ? 1.6 : p.boost ? 0.67 : 0;
-    air(-z);
-    const fade = THREE.MathUtils.smoothstep(-z, 950, 1120);
-    const sector = (start, end) =>
-      THREE.MathUtils.smoothstep(-z, start - 140, start) *
-      (1 - THREE.MathUtils.smoothstep(-z, end - 140, end));
-    const water = sector(710, 1510),
-      iron = sector(155, 370);
-    scene.fog.color
-      .copy(evening)
-      .lerp(harbor, water)
-      .lerp(factory, iron * 0.63)
-      .lerp(storm, fade);
-    rim.intensity = 1.22 + water * 0.32 + fade * 0.65;
-    scene.fog.density = 0.0108 + 0.002 * water + 0.007 * fade;
-    const tunnel=THREE.MathUtils.smoothstep(-z,154,175)*(1-THREE.MathUtils.smoothstep(-z,347,370));
- sun.intensity=(1.89-fade*.88)*(1-.65*tunnel);
-    rain.visible = fade > 0;
-    rain.position.set(camera.position.x, -(time * 11) % 11, z);
-    rain.material.opacity = 0.16 * fade;
-    // Two lights follow the nearest illuminated section of the highway.
-    lamps.forEach((lamp, i) => {
-      lamp.position.set(roadCenter(-z) + (i ? 5 : -5), 3.7, z + 1.5);
-      lamp.intensity = tunnel*(4+3*Math.cos(z*.63))+CONFIG.city.lamp + 0.8 * Math.cos((z * Math.PI) / 19 + i);
+  rain.frustumCulled = false;
+  const embers = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.035),
+    new THREE.MeshBasicMaterial({ color: 0xff7a2c, fog: false }),
+    130,
+  );
+  embers.frustumCulled = false;
+  scene.add(rain, embers);
+  const seeds = Array.from({ length: 130 }, () => [random(), random(), random()]);
+  const o = new THREE.Object3D();
+  return (camera, t, s) => {
+    rain.visible = mood.rain > 0.02;
+    rain.position.set(camera.position.x, -((t * 15) % 12), camera.position.z);
+    rain.material.opacity = 0.3 * mood.rain;
+    embers.visible = mood.ember > 0.02;
+    if (!embers.visible) return;
+    seeds.forEach(([a, b, c], i) => {
+      const z = (c * 60 + s * 0.85) % 60;
+      o.position.set(a * 26 - 13 + Math.sin(t + i), ((b * 12 + t * (1 + a)) % 12), camera.position.z - 55 + z);
+      o.scale.setScalar(mood.ember * (0.5 + b));
+      o.updateMatrix();
+      embers.setMatrixAt(i, o.matrix);
     });
+    embers.instanceMatrix.needsUpdate = true;
+  };
+}
+
+export function setupLighting(scene) {
+  scene.fog = new THREE.FogExp2(0x1b395c, 0.011);
+  const ambient = new THREE.HemisphereLight(0xafcfff, 0x92a6bf, CONFIG.city.fill);
+  const moon = new THREE.DirectionalLight(0xc1d9ff, 2.1);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(1024, 1024);
+  Object.assign(moon.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 120 });
+  moon.shadow.normalBias = 0.015;
+  moon.shadow.bias = -0.00025;
+  // A light from ahead draws a bright outline on everybody.
+  const rim = new THREE.DirectionalLight(0xffffff, 1.6);
+  const bounce = new THREE.PointLight(0xff431e, 0, 6, 2);
+  scene.add(ambient, moon, moon.target, rim, rim.target, bounce);
+  const { sky, uniforms } = makeSky(scene);
+  const cones = makeLampCones(scene),
+    weather = makeWeather(scene);
+  return (camera, p, t, heat, golden) => {
+    const z = -p.s;
+    scene.fog.color.copy(mood.fog);
+    scene.fog.density = 0.0105;
+    ambient.color.copy(mood.ray).lerp(mood.tint, 0.6);
+    rim.color.copy(mood.disc);
+    rim.position.set(p.x + 4, 5, z - 9);
+    rim.target.position.set(p.x, 1, z);
+    moon.position.set(p.x - 26, 46, z + 10);
+    moon.target.position.set(p.x, 0, z - 8);
+    bounce.position.set(p.x, p.y + 0.45, z + 0.5);
+    bounce.color.setHex(golden ? 0xffb636 : 0xff3619);
+    bounce.intensity = 3.2 * heat;
     sky.position.copy(camera.position);
-    // A small moving shadow volume preserves detail along the full track.
-    const center = z - 8;
-    const x = roadCenter(-z);
-    sun.position.set(x - 26, 46, center + 18);
-    sun.target.position.set(x, 0, center);
+    uniforms.size.value = mood.size;
+    uniforms.dark.value = mood.dark;
+    uniforms.clock.value = t;
+    cones(p.s, t);
+    weather(camera, t, p.s);
   };
 }

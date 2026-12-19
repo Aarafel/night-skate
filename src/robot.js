@@ -1,0 +1,38 @@
+// A simple robot player. The tests use it, and `?auto` shows it in the browser.
+import { ringX, gateX } from './course.js';
+import { stageId } from './rules.js';
+import { laserX } from './attacks.js';
+
+// `skill` is the chance that it reacts to a danger.
+export function robot(p, skill = 1, memo = {}) {
+  let x = ringX(p.next + 2),
+    jump = false;
+  const a = p.attack;
+  if (a) {
+    if (a !== memo.attack) {
+      memo.attack = a;
+      memo.react = Math.random() < skill;
+    }
+    if (memo.react) {
+      const next = a.strikes.find((s) => !s.done);
+      if (next?.wave) jump = next.at - a.age < 0.25;
+      if (a.safe !== undefined && !next?.wave) x = a.safe;
+      if (a.kind === 'rush') x = a.lane > 0 ? a.lane - 3 : a.lane + 3;
+      if (next?.slam) x = -a.side * 4;
+      if (next?.aim) x = next.x === undefined ? p.x : next.x > 0 ? next.x - 2.6 : next.x + 2.6;
+      const beam = laserX(a);
+      if (beam !== null) jump = Math.abs(beam - p.x) < 3.4 && Math.sign(p.x - beam) === Math.sign(memo.beam === undefined ? 0 : beam - memo.beam);
+      memo.beam = beam ?? undefined;
+    }
+  }
+  for (const o of p.objects) {
+    const d = o.s - p.s;
+    if (o.gone || d < 0 || d > p.speed * 0.8 || o.type === 'pad') continue;
+    if (o.type === 'wall') jump = d < p.speed * 0.22;
+    else if (o.type === 'drone') jump ||= Math.abs(o.x - p.x) < 1.5 && d < p.speed * 0.25;
+    else if (Math.abs(o.x - p.x) < 2.5) x = o.x > 0 ? o.x - 4 : o.x + 4;
+  }
+  if (stageId(p) === 'escape') x = gateX(p.gate);
+  const d = x - p.x - 0.05 * p.vx;
+  return { keys: { KeyA: d < -0.25, KeyD: d > 0.25 }, jump };
+}

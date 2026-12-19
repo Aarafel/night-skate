@@ -1,5 +1,5 @@
 export const CONFIG = {
-  samples: 0,
+  samples: 4,
   chase: {
     distance: 5.75,
     height: 3.12,
@@ -41,8 +41,8 @@ export const CONFIG = {
   motion: {
     lean: 25,
     twist: 15,
-    period: 1.3,
-    sway: 0.46,
+    period: 1.55,
+    sway: 0.62,
     bank: 0.19,
     arm: 0.66,
     spread: 0.79,
@@ -75,7 +75,7 @@ export const CONFIG = {
     health: 5,
     slowCost: 5,
     superRings: 50,
-    superSeconds: 15,
+    superSeconds: 12,
     rivalSpeed: 46,
     superSpeed: 64,
     dashSpeed: 72,

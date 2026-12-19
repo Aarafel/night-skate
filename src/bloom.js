@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import * as THREE from 'three';
+import { mood, sunDirection } from './mood.js';
 
 // Extract bright pixels at quarter resolution and blur their mip levels.
 // Composite in linear color before the final conversion to the display.
@@ -19,6 +20,9 @@ export function createBloom(renderer) {
     speed: { value: 0 },
     control: { value: 0 },
     snap: { value: 0 },
+    sun: { value: new THREE.Vector2() },
+    rays: { value: 0 },
+    rayTint: { value: mood.ray },
   };
   const threshold = new THREE.ShaderMaterial({
     vertexShader,
@@ -35,10 +39,20 @@ export function createBloom(renderer) {
     vertexShader,
     uniforms,
     fragmentShader: `
-    varying vec2 v;uniform sampler2D frame,bright;uniform float clock,speed,control,snap;
+    varying vec2 v;uniform sampler2D frame,bright;uniform float clock,speed,control,snap,rays;uniform vec2 sun;uniform vec3 rayTint;
+    float grain(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
     void main(){
       vec3 color=texture2D(frame,v).rgb;
       color+=${CONFIG.bloom.strength}*.5*(textureLod(bright,v,1.5).rgb+textureLod(bright,v,3.5).rgb);
+      // Light shafts: walk from this pixel towards the moon and add up the light on the way.
+      // Pylons and bosses that cover the moon leave dark gaps, which look like beams in fog.
+      if(rays>0.){
+        vec2 stepTo=(sun-v)/26.;
+        vec2 at=v+stepTo*grain(v+fract(clock));
+        vec3 shaft=vec3(0.);float weight=1.;
+        for(int i=0;i<26;i++){shaft+=textureLod(bright,at,1.).rgb*weight;weight*=.955;at+=stepTo;}
+        color+=rays*shaft*rayTint*.085;
+      }
       vec2 p=v-.5;float r=length(p);
       float edge=smoothstep(${CONFIG.speed.edge},.5,max(abs(p.x),abs(p.y)));
       if(speed>0. && edge>0.){
@@ -60,14 +74,16 @@ export function createBloom(renderer) {
  color=max(vec3(0.),color);
  color=pow(color,vec3(1.075));
  color=color*(1.+.22*color)/(1.+.74*color);
- color*=1.-.55*smoothstep(.20,.73,r);
+ color*=1.-.42*smoothstep(.25,.75,r);
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`,
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), threshold);
   quad.frustumCulled = false;
-  const size = new THREE.Vector2();
+  const size = new THREE.Vector2(),
+    toSun = new THREE.Vector3(),
+    look = new THREE.Vector3();
   return (scene, view, time, speed, control, snap) => {
     renderer.getDrawingBufferSize(size);
     full.setSize(size.x, size.y);
@@ -76,6 +92,11 @@ export function createBloom(renderer) {
     uniforms.speed.value = speed;
     uniforms.control.value = Math.min(1, control * 4);
     uniforms.snap.value = snap;
+    // Find the moon on the screen. Fade the shafts when the camera looks away.
+    toSun.copy(sunDirection).multiplyScalar(150).add(view.position).project(view);
+    uniforms.sun.value.set(toSun.x * 0.5 + 0.5, toSun.y * 0.5 + 0.5);
+    const facing = view.getWorldDirection(look).dot(sunDirection);
+    uniforms.rays.value = mood.rays * THREE.MathUtils.smoothstep(facing, 0.35, 0.85);
     renderer.setRenderTarget(full);
     renderer.render(scene, view);
     quad.material = threshold;
