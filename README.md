@@ -19,7 +19,7 @@ Opening `index.html` directly does not work, because browsers block 3D models lo
 | --- | --- |
 | 1. Moonlight Bridge | Collect rings. They fill the chaos bar, and a fuller bar makes Shadow faster. |
 | 2. Eclipse | A rival who skates like Shadow. Dodge his bump, burning trail and spin, then hit back. Below half health he also teleports. |
-| 3. Flood District | The road under water, then a round tunnel where you can skate up the walls. Go through the gaps in the laser gates. |
+| 3. Flood District | The road under water, then a round tunnel where you can skate up the walls and over the ceiling. Go through the gaps in the laser gates. |
 | 4. Black Doom | A giant with an eye laser, meteors and a hand slam. |
 | 5. Sunrise | Super Shadow races through the golden gates. |
 
@@ -29,17 +29,17 @@ You have five health points. Every 100 rings you collect gives one back, and bea
 
 | Input | Action |
 | --- | --- |
-| A / D or arrows | Steer. Double-tap to dash exactly one lane |
+| A / D or arrows | Steer. Double-tap to dash exactly one lane (a barrel roll as Super Shadow) |
 | W / S | Faster / slower |
 | Space | Jump. Press again in the air for a homing attack on a drone or boss |
-| V or left click | Chaos Spear, costs 5 rings |
-| F | Teleport kick after a clean dodge. As Super Shadow: a rush of punches |
-| X, then F | Chaos Control (slow time), then a four-hit combo |
-| E | Super Shadow when the bar is full, once per boss fight. Press again for Chaos Blast |
+| V or left click | Chaos Spear, costs 5 rings. One to three bolts, depending on the chaos level. Super Shadow throws five at once, twice, then reloads for 3 seconds |
+| F | Teleport kick after a clean dodge. As Super Shadow: a rush of punches through three places |
+| X, then F | Chaos Control (slow time), then a three-kick combo |
+| E | Super Shadow when the bar is full, once per boss fight, 26 seconds. Press again for Chaos Blast |
 | Mouse drag | Turn the camera |
 | C | High or normal camera |
 | L | Show the ring lighting in parts: ambient, diffuse, specular |
-| M, Esc, R, F3 | Mute, pause, restart, frame rate |
+| M, Esc, R, F3 | Music on or off (sounds stay), pause, restart, frame rate |
 
 Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?stage=3` (Black Doom) or `?stage=4` (Sunrise) to the address to start there. `?auto=1` lets a robot play.
 
@@ -59,6 +59,7 @@ Useful for a demo: add `?stage=1` (Eclipse), `?stage=2` (Flood and tunnel), `?st
 | `src/player.js`, `shadow.js`, `skating.js`, `combat.js` | Shadow's model, skating and fighting |
 | `src/bosses.js`, `eclipse.js`, `doom.js` | The bosses and how their attacks look |
 | `src/chaosTrail.js`, `ghosts.js`, `energy.js`, `blast.js` | Chaos trail, dash copies, lightning on the body, Chaos Blast |
+| `src/spears.js`, `fist.js` | Lightning spears, energy around the charged fist |
 | `src/wake.js`, `splash.js`, `effects.js`, `aura.js` | Water spray, sparks and the golden glow |
 | `src/props.js` | Rings, crates, walls, drones, boost pads and gates |
 | `src/hud.js`, `sound.js` | 2D display, music and sounds |
@@ -79,6 +80,7 @@ A robot plays the whole game without graphics at different skill levels and fram
 - [Eclipse the Darkling](https://sketchfab.com/3d-models/eclipse-the-darkling-dd3bc6f8ad0c4725864046c56f16cf85) by DetexkiModels, CC BY 4.0
 - [Black Doom](https://sketchfab.com/3d-models/black-doom-sonic-x-shadow-generations-febd19a132d44a438f311ef7a033dac2) by Guilherme Navarro, CC BY 4.0
 - Kick, punch, flying and hit movements sampled from Adobe Mixamo animations
+- Teleport sound: a clip from [soundinstants.com](https://soundinstants.com/sound/shadow-teleportation-chaos-control). Chaos Blast sound: a clip uploaded by SkittishSaiko to the EaseUS soundboard. Both were shortened or made quieter. We do not own them.
 - Music and some sounds come from existing recordings and a [reference video](https://www.youtube.com/watch?v=8ZWUHCdD4_0&t=124s). We do not own them. They are here for a class project only.
 - Shadow, Eclipse and Black Doom are characters owned by SEGA. This is a non-commercial student project.
 - AI assistants (Gemini, Codex and Claude) were used to write and test code.

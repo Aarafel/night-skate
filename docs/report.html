@@ -61,7 +61,7 @@
   <tr><th>Stage</th><th>What the player does</th><th>Look</th></tr>
   <tr><td>1. Moonlight Bridge</td><td>Collects rings, avoids crates, barriers and drones</td><td>Blue night, dry road</td></tr>
   <tr><td>2. Eclipse (boss)</td><td>Races a rival who skates like Shadow, dodges seven kinds of attack, strikes back</td><td>Purple, lunar eclipse</td></tr>
-  <tr><td>3. Flood District</td><td>Moving crates in deep water, then a round tunnel with laser gates</td><td>Green, heavy rain, flooded road, light rings</td></tr>
+  <tr><td>3. Flood District</td><td>Moving crates in deep water, then a round tunnel with laser gates and crates on the ceiling</td><td>Green, heavy rain, flooded road, light rings</td></tr>
   <tr><td>4. Black Doom (boss)</td><td>Jumps a laser, avoids meteors and a giant hand</td><td>Red sky, embers</td></tr>
   <tr><td>5. Sunrise</td><td>Races through golden gates as Super Shadow</td><td>Gold, strong light beams</td></tr>
 </table>
@@ -73,7 +73,7 @@
 <table>
   <tr><th>Input type</th><th>Action</th></tr>
   <tr><td>Keyboard, held</td><td>A / D steer, W / S change speed</td></tr>
-  <tr><td>Keyboard, double tap</td><td>A / D dash exactly one lane</td></tr>
+  <tr><td>Keyboard, double tap</td><td>A / D dash exactly one lane, or a barrel roll as Super Shadow</td></tr>
   <tr><td>Keyboard, press</td><td>Space jump (again in the air: homing attack), V spear, F kick or punch rush, X slow time, E Super Shadow, C camera, L lighting view</td></tr>
   <tr><td>Mouse click</td><td>Throw a spear, press buttons</td></tr>
   <tr><td>Mouse drag</td><td>Turn the camera around Shadow</td></tr>
@@ -94,7 +94,7 @@ float specular = pow(max(dot(R, V), 0.), shininess);  // bounce meets the eye</p
 <p>The third-person camera (<code>src/camera.js</code>) sits on a circle around the player. Dragging the mouse changes the angle, and C changes the height:</p>
 <pre>eye.x = x + dist * Math.sin(orbit.yaw);
 eye.z = z + dist * Math.cos(orbit.yaw);</pre>
-<p>All camera movement uses <code>1 - exp(-rate * dt)</code> to follow smoothly and equally at any frame rate. The field of view starts at 52 degrees and widens with speed. Each kick, each of the four combo hits and the Chaos Blast has its own camera shot, stored as a position and a look-at point relative to the boss. In the tunnel the camera climbs the wall together with the player.</p>
+<p>All camera movement uses <code>1 - exp(-rate * dt)</code> to follow smoothly and equally at any frame rate. The field of view starts at 52 degrees and widens with speed. Each kick, each of the three combo kicks and the Chaos Blast has its own camera shot, stored as a position and a look-at point relative to the boss. In the tunnel the camera climbs the wall together with the player.</p>
 <div class="two">
   <figure><img src="img/intro.jpg" alt="Black Doom entrance"><figcaption>Figure 2. Low camera for a boss entrance.</figcaption></figure>
   <figure><img src="img/kick.jpg" alt="Kick against Eclipse"><figcaption>Figure 3. Side camera during a kick.</figcaption></figure>
@@ -104,8 +104,8 @@ eye.z = z + dist * Math.cos(orbit.yaw);</pre>
 <pre>angle = x / RADIUS;                              // arc length = radius * angle
 newX  = (RADIUS - y) * Math.sin(angle);
 newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
-<p>Shadow, rings, crates, drones, laser gates and the camera all use this one function, and the vertex shader of the tunnel wall uses the same formula. Over the first 30 metres the flat and the round position are blended, so the road slowly rolls up into a tube.</p>
-<figure><img src="img/tunnel.jpg" alt="Round tunnel with a laser gate"><figcaption>Figure 4. The storm drain. The laser gate leaves a gap that moves from side to side.</figcaption></figure>
+<p>Shadow, rings, crates, drones, laser gates and the camera all use this one function, and the vertex shader of the tunnel wall uses the same formula. Over the first 30 metres the flat and the round position are blended, so the road slowly rolls up into a tube. The player can skate all the way round. One circle is 2&pi; &times; 7 = 44 metres long, so when <code>x</code> passes the middle of the ceiling, 44 is subtracted and Shadow comes down on the other side.</p>
+<figure><img src="img/tunnel.jpg" alt="Round tunnel with a laser gate"><figcaption>Figure 4. Skating over the ceiling of the storm drain. The yellow strips run along the ceiling.</figcaption></figure>
 
 <h3>4.3 Texture mapping</h3>
 <ul>
@@ -121,20 +121,22 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 <figure><img src="img/flood.jpg" alt="Flood District"><figcaption>Figure 5. Flood District. The trail, the lamps and the moon reflect in the moving water.</figcaption></figure>
 <p><b>Glow and light beams</b> (<code>src/bloom.js</code>). The scene is drawn into a texture first. Bright pixels are copied at quarter size, blurred through mipmaps and added back as glow. For light beams, each pixel takes 26 steps towards the moon on the screen and adds up the light it finds. Pylons and bosses that cover the moon leave dark gaps, which look like beams in fog. This is a screen-space effect and not a full simulation of fog, so it only works while the moon or sun is in front of the camera.</p>
 <p><b>Sky</b>. The gradient, the clouds (three layers of noise) and the moon with its glow are calculated for each pixel. During the Eclipse fight the centre of the moon turns black.</p>
-<p><b>Chaos Blast</b> (<code>src/blast.js</code>). The picture goes dark except for bright light, streaks fly into Shadow, and a sphere of energy grows around him. Then a dome expands over the road. Its bright border comes from the angle between the surface and the camera, and its lightning lies where two noise fields have the same value.</p>
+<p><b>Chaos Blast</b> (<code>src/blast.js</code>). Shadow teleports next to the boss and pulls in his arms and knees. The picture goes dark except for bright light, red streaks fly into him, and the camera cuts to his eyes. Then he opens up, and a dome with long spikes of light expands over the road. Its bright border comes from the angle between the surface and the camera, and its lightning lies where two noise fields have the same value.</p>
+<p><b>Chaos Spear</b> (<code>src/spears.js</code>). Each spear is two crossed rectangles. The shader cuts a torn lightning shape out of them and picks a new shape 24 times a second.</p>
+<p><b>Changing scenery</b>. During the punch rush of Super Shadow the sky shader draws mountains and then pyramids, while the city is hidden. The fight moves from a storm to a valley and into a desert in three seconds.</p>
 <p><b>Other shaders</b>. Glowing cracks on the meteors, the boss outline, the lamp light cones, the shockwave, the burning trail and the marked danger areas on the road.</p>
 <figure><img src="img/wave.jpg" alt="Eclipse shockwave"><figcaption>Figure 6. Eclipse's shockwave under the lunar eclipse.</figcaption></figure>
 
 <h3>4.5 Animation</h3>
 <ul>
   <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed.</li>
-  <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed.</li>
+  <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed. At contact the code measures the position of the foot and moves Shadow so that it touches the boss.</li>
   <li><b>Eclipse</b> uses the same skating function as Shadow, so both glide in the same style.</li>
   <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>
   <li><b>The chaos trail</b> starts at Shadow's hands, shoes, back and quills. JavaScript stores only where these points were in the last 0.32 seconds, in a small texture. The vertex shader reads it and builds ten flaming ribbons in one draw call. The trail grows with each chaos level and turns gold for Super Shadow.</li>
 </ul>
 <div class="two">
-  <figure><img src="img/combo.jpg" alt="Slow-motion combo"><figcaption>Figure 7. Second hit of the combo. Time stands still: colours turn cold while warm light stays.</figcaption></figure>
+  <figure><img src="img/combo.jpg" alt="Slow-motion combo"><figcaption>Figure 7. First kick of the combo. Time stands still: colours turn cold while warm light stays.</figcaption></figure>
   <figure><img src="img/blast.jpg" alt="Chaos Blast"><figcaption>Figure 8. Super Shadow gathers energy for the Chaos Blast.</figcaption></figure>
 </div>
 
@@ -144,15 +146,15 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, { wave: true })] }),</pre>
 <p>The rules run in small equal steps, about 120 per second, so jumps and collisions behave the same on slow and fast computers.</p>
 <h3>Testing</h3>
-<p>Because the rules are separate, a robot can play the whole game in a test without a browser. Nineteen automatic tests check that robots of different skill can finish at different frame rates, that every boss attack can be dodged, that a dash covers exactly one lane and bounces off the wall, that ring patterns stay on the road, that laser gates hurt only beside the gap, that Super Shadow works once per fight, and that doing nothing loses the game. The dash test found a real crash when Shadow hit the side wall.</p>
+<p>Because the rules are separate, a robot can play the whole game in a test without a browser. Twenty-two automatic tests check that robots of different skill can finish at different frame rates, that every boss attack can be dodged, that a dash covers exactly one lane and bounces off the wall, that ring patterns stay on the road, that laser gates hurt only beside the gap, that Shadow can skate a full circle in the tunnel, that Super Shadow works once per fight, and that doing nothing loses the game. The dash test found a real crash when Shadow hit the side wall.</p>
 <h3>Performance</h3>
-<p>Towers, railings, bridge cables, rings and sparks are drawn with instancing, which draws many copies in one call. This cut the number of draw calls from more than 1000 to about 140. Reflections use a smaller 960 x 540 picture, and deep inside the tunnel the city and the mirror are not drawn at all. Everything is drawn once while loading, so the graphics card prepares its shaders before the game starts. If the frame rate stays below 48, the game lowers its resolution. In automatic runs on a laptop's built-in Intel graphics, the game averaged <b>about 60 frames per second</b>.</p>
+<p>Towers, railings, bridge cables, rings and sparks are drawn with instancing, which draws many copies in one call. This cut the number of draw calls from more than 1000 to about 140. Reflections use a smaller 960 x 540 picture, and deep inside the tunnel the city and the mirror are not drawn at all. Everything is drawn once while loading, so the graphics card prepares its shaders before the game starts. If the frame rate stays below 48, the game lowers its resolution. In automatic runs on a laptop's built-in Intel graphics, the game averaged <b>between 56 and 64 frames per second</b>.</p>
 
 <h2>6. More screenshots</h2>
 <div class="two">
   <figure><img src="img/run.jpg" alt="Moonlight Bridge"><figcaption>Figure 9. Moonlight Bridge with crates and a ring pattern.</figcaption></figure>
   <figure><img src="img/burn.jpg" alt="Burning trail"><figcaption>Figure 10. Eclipse leaves a burning trail in the player's lane.</figcaption></figure>
-  <figure><img src="img/rush.jpg" alt="Punch rush"><figcaption>Figure 11. Super Shadow's rush of punches.</figcaption></figure>
+  <figure><img src="img/rush.jpg" alt="Punch rush"><figcaption>Figure 11. The last punch of the rush throws Eclipse into the desert.</figcaption></figure>
   <figure><img src="img/doom.jpg" alt="Kick against Black Doom"><figcaption>Figure 12. Kick against Black Doom.</figcaption></figure>
   <figure><img src="img/meteors.jpg" alt="Meteors"><figcaption>Figure 13. Meteors land where the player was.</figcaption></figure>
   <figure><img src="img/sunrise.jpg" alt="Sunrise"><figcaption>Figure 14. Super Shadow in the final stage.</figcaption></figure>
@@ -190,6 +192,7 @@ wave: (p, fast) => ({ strikes: [strike(fast ? 1.1 : 1.35, (q) => q.y &lt; 0.66, 
   <li>Three.js 0.169, MIT licence.</li>
   <li>Shadow and Super Shadow models by HiddenMatrixYT, Eclipse by DetexkiModels, Black Doom by Guilherme Navarro. All from Sketchfab, CC BY 4.0.</li>
   <li>Kick, punch, flying and hit movements sampled from Adobe Mixamo.</li>
+  <li>Teleport sound from soundinstants.com. Chaos Blast sound from the EaseUS soundboard, uploaded by SkittishSaiko. The team does not own them.</li>
   <li>Music and some sounds come from existing recordings that the team does not own. They are used for this class project only.</li>
   <li>The characters belong to SEGA. This is a non-commercial student project.</li>
 </ul>

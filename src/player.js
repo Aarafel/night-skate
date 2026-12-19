@@ -13,7 +13,7 @@ import { powerEffects } from './power.js';
 import { createBlast } from './blast.js';
 import { KICK, BLAST_HIT, BLAST_TIME, attackSpot } from './fightMoves.js';
 import { createFist } from './fist.js';
-import { isSuper, inBlast, level, ROLL } from './rules.js';
+import { isSuper, inBlast, level, ROLL, stageId } from './rules.js';
 const { smoothstep: smooth, clamp, lerp } = T.MathUtils;
 // Where the chaos trail leaves his body: bone, width in metres, heat level from which it burns.
 const STREAMS = [
@@ -171,7 +171,8 @@ export async function createPlayer(scene) {
         else splash.update(onBody, t, waterDepth(), Math.min(1, heat), golden);
       }
       energy(actor, t, gone ? 0 : heat, golden);
-      actor.setHeat(gone ? 0 : heat, golden, blasting && charging < BLAST_HIT ? smooth(charging, 0.3, 0.9) : hit?.charge || 0);
+      actor.setHeat(gone ? 0 : heat, golden, blasting && charging < BLAST_HIT ? smooth(charging, 0.3, 0.9) : hit?.charge || 0,
+        stageId(p) === 'flood' && !golden ? smooth(p.stageAge, 0.5, 0.9) * (1 - smooth(p.stageAge, 2.2, 2.8)) : 0);
       aura(actor.root, t, vanished ? 0 : state.superTime, 0);
       power(actor, golden && !vanished);
       actor.bone('Spine').getWorldPosition(spot);

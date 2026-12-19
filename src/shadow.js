@@ -305,11 +305,16 @@ export async function loadShadow(reference = null) {
     restAngles,
     bone: joint,
     // Eyes turn from natural to burning red with the chaos level.
-    setHeat(heat, golden, rage = 0) {
+    // `glare` also colours the white of the eye, for the entrance on the water.
+    setHeat(heat, golden, rage = 0, glare = 0) {
       const edge = THREE.MathUtils.smoothstep(heat, 0.2, 1);
       burn.value.setHex(golden ? 0xffc860 : 0xff5838).multiplyScalar(edge * (golden ? 0.5 : 1.3));
       const k = THREE.MathUtils.smoothstep(heat, 0.4, 1);
-      for (const eye of eyes) eye.emissive.setRGB(0.46 + 1.5 * k + 3.5 * rage, 0.38 + 0.1 * k, 0.32);
+      for (const eye of eyes) {
+        const rest = 1 - 0.85 * glare; // green and blue that are left
+        eye.color.setRGB(1, rest, rest);
+        eye.emissive.setRGB(0.46 + 1.5 * k + 3.5 * rage + 0.9 * glare, (0.38 + 0.1 * k) * rest, 0.32 * rest);
+      }
     },
     hands: [joint('Hand_R'), joint('Hand_L')],
     skates: true,
