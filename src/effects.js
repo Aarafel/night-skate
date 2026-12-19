@@ -77,6 +77,29 @@ export function createEffects(scene) {
     return { m, life: 0 };
   });
   let nextArc = 0;
+  // Glowing cracks in the road where the boss was slammed down.
+  const cracks = new THREE.Mesh(
+    new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { age: { value: 1 } },
+      vertexShader: 'varying vec2 at; void main(){ at = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec2 at; uniform float age;
+      float hash(float n){ return fract(sin(n * 91.7) * 4375.5); }
+      void main(){
+        float r = length(at), a = (atan(at.y, at.x) / 6.2832 + .5) * 11., ray = floor(a);
+        // Eleven rays. Each one bends at random and ends at a random distance.
+        float bend = .5 + .3 * (hash(ray + floor(r * 7.) * 13.) - .5) + .25 * (hash(ray * 3.) - .5);
+        float line = smoothstep(.045 / (r + .12), 0., abs(fract(a) - bend)) * step(r, .45 + .5 * hash(ray * 7.));
+        float ring = smoothstep(.03, 0., abs(r - .3 - .03 * sin(a * 9.))) * .6;
+        float k = max(line, ring) * smoothstep(1., .5, r);
+        vec3 hot = mix(vec3(1.8, .7, .2), vec3(.02, .01, .02), smoothstep(0., .6, age));
+        gl_FragColor = vec4(hot, k * (1. - smoothstep(.7, 1., age)));
+      }`,
+    }),
+  );
+  cracks.visible = false;
+  cracks.renderOrder = 2;
+  scene.add(cracks);
   const flash = new THREE.PointLight(0xffffff, 0, 30, 1.5);
   scene.add(flash);
 
@@ -100,6 +123,10 @@ export function createEffects(scene) {
       flash.position.set(x, y + 0.5, z);
       flash.color.set(hex);
       flash.intensity = 25 * power;
+    },
+    crack(x, z) {
+      cracks.position.set(x, 0.06, z);
+      cracks.material.uniforms.age.value = 0;
     },
     ring(x, y, z, hex, size = 8, flat = true) {
       const w = waves[nextWave++ % waves.length];
@@ -127,6 +154,9 @@ export function createEffects(scene) {
       s.life = 0.13;
     },
     update(dt, speed) {
+      const age = cracks.material.uniforms.age;
+      age.value = Math.min(1, age.value + dt / 1.6);
+      cracks.visible = age.value < 1;
       for (const s of arcs) {
         s.life -= dt;
         s.m.visible = s.life > 0;

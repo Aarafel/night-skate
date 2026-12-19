@@ -13,8 +13,7 @@ export function playTrack(stage) {
   if (context) music.play().catch(console.warn);
 }
 let context,
-  bus,
-  muted = false;
+  bus;
 const samples = {};
 export function start(restart) {
   if (!context) {
@@ -55,7 +54,7 @@ export function start(restart) {
     echo = context.createGain();
     echo.gain.value = 0;
     bus.connect(delay).connect(echo).connect(context.destination);
-    for (const id of ['surge', 'snap', 'arc'])
+    for (const id of ['surge', 'snap', 'arc', 'ring', 'teleport', 'warp', 'blast'])
       fetch('./' + id + '.mp3')
         .then((r) => r.arrayBuffer())
         .then((b) => context.decodeAudioData(b))
@@ -70,6 +69,8 @@ export function start(restart) {
   }
   music.play().catch(console.warn);
 }
+// M turns off the music only. Sound effects keep playing.
+let muted = false;
 export function mute() {
   muted = !muted;
   for (const m of Object.values(tracks)) m.muted = muted;
@@ -79,29 +80,38 @@ export function pause() {
   music.pause();
   context?.suspend();
 }
-// A short, quiet bell. Notes climb while you keep collecting. `step` is the ring number.
-const NOTES = [0, 2, 4, 7, 9, 12, 14, 16];
-let lastChime = 0;
-function chime(t, step) {
-  if (t - lastChime < 0.05) return; // Never stack many rings on top of each other.
-  lastChime = t;
-  const bell = context.createOscillator(),
-    gain = context.createGain();
-  bell.type = 'sine';
-  bell.frequency.value = 660 * 2 ** (NOTES[step % NOTES.length] / 12);
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(0.035, t + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
-  bell.connect(gain).connect(filterFX);
-  bell.start();
-  bell.stop(t + 0.24);
+let lastRing = 0;
+// The crack of a kick or punch: a very short burst of noise over a low drum.
+function thump(t, beat) {
+  const heavy = beat === 4, quick = beat === 5;
+  const crack = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain();
+  crack.buffer = noise;
+  filter.type = 'bandpass';
+  filter.frequency.value = heavy ? 900 : 1700;
+  gain.gain.setValueAtTime(heavy ? 1.5 : quick ? 0.45 : 0.9, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.22 : 0.09));
+  crack.connect(filter).connect(gain).connect(bus);
+  crack.start(t, Math.random());
+  crack.stop(t + 0.25);
+  const drum = context.createOscillator(), body = context.createGain();
+  drum.frequency.setValueAtTime(heavy ? 150 : 190, t);
+  drum.frequency.exponentialRampToValueAtTime(38, t + 0.16);
+  body.gain.setValueAtTime(heavy ? 1.1 : quick ? 0.4 : 0.8, t);
+  body.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.5 : 0.2));
+  drum.connect(body).connect(bus);
+  drum.start(t);
+  drum.stop(t + 0.5);
 }
 export function sound(id, beat = 0) {
-  if (muted || !context) return;
+  if (!context) return;
   const t = context.currentTime;
-  if (id === 'ring') return chime(t, beat);
-  if (['launch', 'explosion', 'impact', 'wave', 'defeat', 'slam', 'blast'].includes(id)) {
-    const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9, slam: 0.9, blast: 2.2 }[id] || 0.88;
+  if (id === 'ring') {
+    if (t - lastRing < 0.06) return; // Never stack many rings on top of each other.
+    lastRing = t;
+  }
+  if (id === 'hit' && beat) thump(t, beat);
+  if (['launch', 'explosion', 'impact', 'wave', 'defeat', 'slam'].includes(id)) {
+    const duration = { launch: 0.4, impact: 0.5, wave: 0.6, defeat: 1.9, slam: 0.9 }[id] || 0.88;
     const src = context.createBufferSource(),
       filter = context.createBiquadFilter(),
       gain = context.createGain();
@@ -115,11 +125,12 @@ export function sound(id, beat = 0) {
     src.stop(t + duration);
     return;
   }
+  id = { control: 'teleport', gather: 'blast' }[id] || id;
   if (samples[id]) {
     const sample = context.createBufferSource(),
       level = context.createGain();
     sample.buffer = samples[id];
-    level.gain.value = { snap: 1.55, arc: 0.48, surge: 0.6 }[id];
+    level.gain.value = { snap: 1.55, arc: 0.48, surge: 0.6, ring: 0.045, teleport: 0.9, warp: 0.9, blast: 1 }[id];
     sample.connect(level).connect(filterFX);
     sample.start();
     return;
@@ -161,7 +172,7 @@ let hum, humGain, filterFX, air, noise, engine, level, pan, echo;
 // Background layers that follow the game every frame. Pass null to silence them.
 export function ambience(p) {
   if (!context) return;
-  const on = p && !muted,
+  const on = !!p,
     slow = p && (p.real < p.slowUntil || inCombo(p)),
     drone = p && p.objects.find((o) => o.type === 'drone' && !o.gone && o.s > p.s && o.s - p.s < 45);
   const set = (param, v) => param.setTargetAtTime(v, context.currentTime, 0.065);

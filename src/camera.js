@@ -1,7 +1,7 @@
 // Third-person camera. It follows Shadow, pulls back with speed, rolls into
 // turns, and frames the big moments: boss entrances, combos and the finish.
 import * as T from 'three';
-import { level, inBlast } from './rules.js';
+import { level, inBlast, stageId } from './rules.js';
 import { onWall } from './tunnel.js';
 import { cameraShot, BLAST_HIT } from './fightMoves.js';
 const { smoothstep: smooth, lerp, clamp } = T.MathUtils;
@@ -10,7 +10,6 @@ export function createCamera() {
   const camera = new T.PerspectiveCamera(55, 16 / 9, 0.05, 240);
   const eye = new T.Vector3(), // where the camera is
     look = new T.Vector3(), // what it looks at
-    fightCentre = new T.Vector3(),
     point = new T.Vector3();
   let x = 0, pull = 7, fov = 55, roll = 0, lean = 0, shake = 0, high = 0, wantHigh = false, skipCloseUp = null;
   const orbit = { yaw: 0, pitch: 0, held: false };
@@ -72,7 +71,7 @@ export function createCamera() {
         const k = smooth(hit.time, 0.04, 0.14) * (1 - smooth(hit.time, hit.end - 0.22, hit.end));
         const shot = cameraShot(hit, p.side, doom);
         const [ex, ey, ez] = shot.eye, [lx, ly, lz] = shot.look;
-        const at = hit.beat === 0 || doom ? boss.before : hit.kind === 'combo' ? fightCentre.copy(boss.before).setY(doom ? boss.before.y : 1.35) : boss.before;
+        const at = boss.before;
         blendEye(k, at.x + ex, at.y + ey, at.z + ez);
         blendLook(k, at.x + lx, at.y + ly, at.z + lz);
         zoom = lerp(fov, shot.fov, k);
@@ -90,6 +89,13 @@ export function createCamera() {
           blendLook(k, p.x * 0.6, 2.6, z - 5);
           zoom = lerp(fov, 62, k);
         }
+      }
+      // The flood stage opens with a look at Shadow from the front, low over the water.
+      if (stageId(p) === 'flood' && p.stageAge < 2.3 && !p.homing) {
+        const k = smooth(p.stageAge, 0, 0.35) * (1 - smooth(p.stageAge, 1.75, 2.3));
+        blendEye(k, p.x - 1.9 + 0.9 * p.stageAge, 0.62, z - 4.6);
+        blendLook(k, p.x + 0.5, 1.15, z);
+        zoom = lerp(zoom, 46, k);
       }
       // Homing attack: keep the boss in the picture.
       if (p.lunge && !hit) look.lerp(target, 0.45 * smooth(p.lunge, 0, 1));

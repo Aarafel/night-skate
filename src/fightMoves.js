@@ -8,12 +8,20 @@ export const KICK = 0.72; // Seconds of one teleport kick.
 export const CONTACT = 0.44; // How far through a kick animation the foot lands (0 to 1).
 const KICK_HIT = CONTACT * KICK;
 
-// Chaos Control combo: four beats. Time stands still until the last one.
-export const COMBO_BEATS = [0.42, 1.0, 1.56, 2.3];
-const COMBO_STARTS = [0, 0.64, 1.22, 1.8];
-export const COMBO_TIME = 2.85;
+// Chaos Control combo: three kicks. Each one launches the boss, and Shadow
+// teleports to the place where he flies, always facing him.
+export const COMBO_BEATS = [0.5, 1.28, 2.06];
+const COMBO_STARTS = [0, 0.88, 1.66];
+export const COMBO_TIME = 2.75;
 export const COMBO_DAMAGE = 40;
-const COMBO_CLIPS = ['Roundhouse Kick', 'Hurricane', 'Uppercut', 'Spin Flip Kick'];
+const COMBO_CLIPS = ['Roundhouse Kick', 'Hurricane', 'Spin Flip Kick'];
+// `from`: where Shadow stands, seen from the boss. `to`: how far the kick throws the boss.
+// The x values are mirrored with `side`. The last kick always comes from above.
+const ROUTES = [
+  [{ from: [1, 0.5], to: [-4.2, 0.9, -1.2] }, { from: [-0.9, -0.5], to: [2, 3, -1.4] }, { from: [0.3, 1], to: [0.4, 0, -3.6] }],
+  [{ from: [0.35, 1], to: [-0.8, 1, -4.6] }, { from: [-1, -0.1], to: [2.4, 2.9, 1.2] }, { from: [-0.8, 0.7], to: [0.6, 0, -3.8] }],
+  [{ from: [0.9, -0.5], to: [-3.4, 1.1, 1.4] }, { from: [-0.5, 1], to: [1, 3, -3.4] }, { from: [0.6, 0.8], to: [-0.4, 0, -3.4] }],
+];
 
 // Super Shadow's punch rush: six fast punches and an uppercut.
 export const RUSH_HITS = [0.24, 0.35, 0.46, 0.57, 0.68, 0.79, 1.14];
@@ -26,6 +34,8 @@ export const BLAST_HIT = 1.05;
 export const BLAST_TIME = 1.9;
 export const BLAST_DAMAGE = 60;
 
+// The foot that lands in each clip. player.js puts it exactly on the boss.
+const LIMBS = { 'Roundhouse Kick': 'Foot_R', Hurricane: 'Foot_L', 'Mma Kick': 'Foot_R', 'Spin Flip Kick': 'Foot_R' };
 const KICK_CLIPS = ['Roundhouse Kick', 'Hurricane', 'Mma Kick', 'Spin Flip Kick'];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (v, a, b) => ((v = clamp((v - a) / (b - a))), v * v * (3 - 2 * v));
@@ -46,7 +56,7 @@ export function strikeState(p) {
   const combo = p.real - p.combo;
   if (combo < COMBO_TIME) {
     const beat = COMBO_STARTS.findLastIndex((s) => combo >= s);
-    return { kind: 'combo', beat, time: combo, end: COMBO_TIME, clip: COMBO_CLIPS[beat], u: Math.max(0.001, snap(combo, COMBO_STARTS[beat], COMBO_BEATS[beat])), since: combo - COMBO_BEATS[beat] };
+    return { kind: 'combo', beat, route: p.combos % ROUTES.length, limb: LIMBS[COMBO_CLIPS[beat]], time: combo, end: COMBO_TIME, clip: COMBO_CLIPS[beat], u: Math.max(0.001, snap(combo, COMBO_STARTS[beat], COMBO_BEATS[beat])), since: combo - COMBO_BEATS[beat] };
   }
   const rush = p.real - p.rush;
   if (rush < RUSH_TIME) {
@@ -64,14 +74,14 @@ export function strikeState(p) {
     };
   }
   const kick = p.time - p.strike;
-  if (kick < KICK) return { kind: 'kick', beat: 0, time: kick, end: KICK, clip: KICK_CLIPS[p.kicks % 4], u: Math.max(0.001, snap(kick, 0, KICK_HIT)), since: kick - KICK_HIT };
+  if (kick < KICK) return { kind: 'kick', beat: 0, limb: LIMBS[KICK_CLIPS[p.kicks % 4]], time: kick, end: KICK, clip: KICK_CLIPS[p.kicks % 4], u: Math.max(0.001, snap(kick, 0, KICK_HIT)), since: kick - KICK_HIT };
   return null;
 }
 
 // How far the hits have thrown the boss: offset in metres and his tilt.
 const out = (t, rate) => (t > 0 ? 1 - Math.exp(-rate * t) : 0);
 export function bossKnock(hit, side, time = hit.time) {
-  const k = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0 };
+  const k = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0, turn: 0 };
   if (hit.kind === 'kick') {
     const a = out(time - KICK_HIT, 7);
     return { ...k, x: -side * 0.9 * a, y: 1.1 * Math.sin(Math.PI * a) * a, z: -4.6 * a, pitch: -0.7 * Math.sin(Math.PI * a), limp: a };
@@ -82,27 +92,39 @@ export function bossKnock(hit, side, time = hit.time) {
     const a = out(time - RUSH_HITS[6], 5);
     return { ...k, x: 0.12 * shake * Math.sin(time * 90), y: 3 * a, z: -0.35 * shake - 5 * a, pitch: -0.22 * shake - 1.1 * a, limp: a };
   }
-  const [a, b, c] = COMBO_BEATS.slice(0, 3).map((h, i) => out(time - h, [9, 9, 5][i]));
-  const fall = clamp((time - COMBO_BEATS[3]) / 0.11) ** 2,
-    slide = out(time - COMBO_BEATS[3] - 0.1, 4);
-  return {
-    x: -side * 0.75 * a + side * 0.5 * b, y: 3.6 * c * (1 - fall) + 0.5 * Math.sin(Math.PI * slide) * fall, z: 0.8 * b - 5 * slide,
-    roll: side * 0.35 * a * (1 - b), pitch: 0.4 * b * (1 - c) - 0.9 * c * (1 - fall), limp: Math.max(c, slide),
-  };
+  // Combo: add up the throws of every kick that has landed so far.
+  const route = ROUTES[hit.route];
+  route.forEach(({ to }, i) => {
+    const a = out(time - COMBO_BEATS[i], 6.5);
+    k.x += side * to[0] * a;
+    k.y += to[1] * a;
+    k.z += to[2] * a;
+    k.limp = Math.max(k.limp, Math.min(1, a * 1.4));
+  });
+  // The last kick slams him onto the road, where he bounces once.
+  const fall = clamp((time - COMBO_BEATS[2]) / 0.13) ** 2,
+    slide = out(time - COMBO_BEATS[2] - 0.13, 4);
+  k.y = k.y * (1 - fall) + 0.7 * Math.sin(Math.PI * slide) * fall;
+  // He faces the kick that hit him last, and his body snaps back on contact.
+  const last = COMBO_BEATS.findLastIndex((h) => time >= h);
+  k.turn = facing(route[Math.max(0, last)].from, side);
+  if (last >= 0) k.pitch = -0.75 * Math.exp(-(time - COMBO_BEATS[last]) * 5) - 0.25;
+  return k;
 }
+const facing = ([x, z], side) => Math.atan2(side * x, z);
 
 // Where Shadow stands during a move, measured from the boss's chest before the
 // hit lands. `turn` 0 faces the boss from the front, PI from behind.
 export function attackSpot(hit, side, doom) {
   if (hit.kind === 'kick') return { x: side * 0.7, y: 0, z: 1.15, turn: side * 0.35 };
   if (hit.kind === 'rush') return { x: side * 0.25, y: hit.beat === 6 ? 0.2 : 0, z: 1.0, turn: 0 };
-  const far = doom ? 1.5 : 1;
-  return [
-    { x: side * 1.0 * far, y: 0, z: 0.75 * far, turn: side * 0.75 },
-    { x: -side * (doom ? 3 : 0.5), y: doom ? 1.6 : 0.25, z: doom ? 0.4 : -1.25, turn: doom ? -side * 1.5 : Math.PI + side * 0.35 },
-    { x: 0, y: (doom ? -1.4 : -0.3) + 1.3 * smooth(hit.since, -0.07, 0.25), z: 1.0 * far, turn: 0 },
-    { x: 0, y: doom ? 4.2 : 0.5 - 2.4 * smooth(hit.since, 0.05, 0.4), z: doom ? 1.5 : 0.7, turn: 0 },
-  ][hit.beat];
+  // Doom is too big to walk around, so Shadow stays in front of him.
+  const [x, z] = ROUTES[hit.route][hit.beat].from,
+    flat = Math.hypot(x, z),
+    reach = doom ? 1.9 : 1.15,
+    depth = doom ? Math.abs(z) + 0.5 : z;
+  const top = hit.beat === 2;
+  return { x: (side * x * reach) / flat, y: top ? 1.1 : 0.1, z: (depth * reach) / flat, turn: facing([x, depth], side), pitch: top ? 1.15 : 0 };
 }
 
 // One camera shot per beat: eye and look-at point measured from the boss's chest.
@@ -117,10 +139,17 @@ export function cameraShot(hit, side, doom) {
       ? shot([side * 4.7 * Math.sin(turn), 0.4, 4.7 * Math.cos(turn)], [side * 0.1, 0.35, 0.4], 48)
       : shot([side * 3, -0.7, 4.6], [0, 0.9 + 1.2 * smooth(hit.since, 0, 0.3), -0.6], 54);
   }
-  return [
-    shot([-side * 2.3, 0.2, 3.9], [side * 0.45, 0.05, 0.2]),
-    shot([side * 4.4, 0.55, -1.8], [0, 0.1, -0.3]),
-    shot([side * 2.9, -0.8, 4.0], [0, (0.6 + 2.0 * smooth(hit.since, 0, 0.35)) * m, 0], 58),
-    shot([side * 4, 0.9, 5.2], [0, doom ? 2.6 : 3.1 - 2.8 * smooth(hit.since, -0.02, 0.16), 0], 60),
-  ][hit.beat];
+  // Combo: stand beside the line of flight, so the launch crosses the picture.
+  const { from, to } = ROUTES[hit.route][hit.beat];
+  const gone = smooth(hit.since, 0, 0.4), // follow the boss a little after the hit
+    last = hit.beat === 2;
+  let px = -side * from[1], pz = side * side * from[0];
+  if (pz < 0 || (Math.abs(pz) < 0.3 && px * side > 0)) (px = -px), (pz = -pz);
+  const long = Math.hypot(px, pz + 0.55);
+  const far = last ? 5.6 : 4.3 + 1.3 * gone;
+  return shot(
+    [(px / long) * far + side * to[0] * 0.45 * gone, last ? 0.5 : 0.35 + 0.3 * gone, ((pz + 0.55) / long) * far + to[2] * 0.4 * gone],
+    [side * to[0] * 0.5 * gone, last ? 0.5 - 2.4 * smooth(hit.since, -0.02, 0.16) * (doom ? 0.3 : 1) : to[1] * 0.55 * gone, to[2] * 0.5 * gone],
+    last ? 60 : 50,
+  );
 }

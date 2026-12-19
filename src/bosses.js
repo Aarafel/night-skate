@@ -272,7 +272,7 @@ export async function createBosses(scene, effects) {
     const move = a && !hit ? rivalSpot(a, p) : {};
     const leap = jumpWave ? Math.sin(Math.PI * smooth(a.age, jumpWave.at - 1.25, jumpWave.at - 0.65)) : 0;
     const blown = blownAway(p);
-    const knock = hit ? bossKnock(hit, p.side) : { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0 };
+    const knock = hit ? bossKnock(hit, p.side) : { x: 0, y: 0, z: 0, pitch: 0, roll: 0, limp: 0, turn: 0 };
     const gap = hit ? 1.8 : b.gap;
     const x = hit ? p.endX : b.x;
     rival.root.position.set(
@@ -284,7 +284,7 @@ export async function createBosses(scene, effects) {
     const look = a && !hit ? smooth(a.age, 0, 0.25) * Math.sign(b.x - p.x || 1) : 0;
     rival.root.rotation.set(
       knock.pitch - falling * 9 - 1.5 * blown,
-      hit || blown ? 0 : move.kick ? (a.strikes.findLast((s) => s.x !== undefined).side > 0 ? -1.4 : 1.4) : Math.PI - 0.12 * sideSpeed(p, x),
+      hit ? knock.turn : blown ? 0 : move.kick ? (a.strikes.findLast((s) => s.x !== undefined).side > 0 ? -1.4 : 1.4) : Math.PI - 0.12 * sideSpeed(p, x),
       knock.roll + falling * 5,
     );
     rival.pose(t, p.speed, wind, hit || blown ? 1 : 0, hit ? smooth(p.real - p.hitReal, 0.02, 0.4) : 0, {

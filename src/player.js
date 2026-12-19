@@ -39,6 +39,8 @@ export async function createPlayer(scene) {
   const spot = new T.Vector3(),
     body = new T.Vector3(),
     tilt = new T.Quaternion(),
+    limb = new T.Vector3(),
+    sideways = new T.Vector3(1, 0, 0),
     forward = new T.Vector3(0, 0, 1);
   let heat = 0,
     flying = 0;
@@ -59,17 +61,19 @@ export async function createPlayer(scene) {
 
       // Teleport: invisible for an instant between the road and the boss.
       const flight = hit ? smooth(hit.time, 0.06, 0.16) * (1 - smooth(hit.time, hit.end - 0.14, hit.end - 0.02)) : 0;
-      const jumping = hit?.kind === 'combo' && hit.beat > 0 && hit.since < -0.3;
+      const jumping = hit?.kind === 'combo' && hit.beat > 0 && hit.since < -0.29;
       const vanished = hit && ((hit.time > 0.05 && hit.time < 0.15) || jumping || (hit.time > hit.end - 0.13 && hit.time < hit.end - 0.03));
       hero.root.visible = !golden && !vanished;
       gold.root.visible = golden && !vanished;
 
       spot.set(p.x, p.y, -p.s);
-      let turn = 0;
+      let turn = 0,
+        pitch = 0;
       if (hit) {
         // Stand next to the place where the boss was before this hit threw him.
         const at = attackSpot(hit, p.side, doom);
         turn = at.turn * flight;
+        pitch = (at.pitch || 0) * flight * smooth(hit.since, -0.3, -0.05) * (1 - smooth(hit.since, 0.1, 0.45));
         spot.x = lerp(spot.x, boss.before.x + at.x, flight);
         spot.y = lerp(spot.y, Math.max(0, boss.before.y + at.y - 1.15), flight);
         spot.z = lerp(spot.z, boss.before.z + at.z, flight);
@@ -84,13 +88,14 @@ export async function createPlayer(scene) {
       // Carving: the whole body turns into each stride, like a speed skater.
       const stride = Math.sin((p.skate * Math.PI * 2) / 1.55);
       const carve = p.y === 0 && moving && !hit ? 0.2 * stride : 0;
-      // Kicks: the hips wind up one way and whip through the other way.
-      const whip = hit && hit.kind !== 'rush' ? p.side * (0.5 * smooth(hit.since, -0.4, -0.08) - 1.1 * smooth(hit.since, -0.08, 0.06) + 0.6 * smooth(hit.since, 0.1, 0.4)) : 0;
+      // Kicks: the hips wind up away from the boss and whip back, so he faces him on contact.
+      const whip = hit && hit.kind !== 'rush' ? p.side * 0.6 * smooth(hit.since, -0.4, -0.14) * (1 - smooth(hit.since, -0.1, 0)) : 0;
       // Super Shadow flies. He rises while he gathers the Chaos Blast.
       const rising = blasting ? smooth(p.real - p.blast, 0, 0.7) * (1 - smooth(p.real - p.blast, 1.4, 1.9)) : 0;
       flying += ((golden && !hit && !blasting && p.y < 0.4 ? 1 : 0) - flying) * (1 - Math.exp(-9 * dt));
       actor.root.position.y += 2.1 * rising;
       actor.root.rotation.set(-0.12 * flying, Math.PI - 0.34 * p.turn + carve * (1 - flying) + turn + whip, 0.3 * p.turn * flying);
+      if (pitch) actor.root.quaternion.multiply(tilt.setFromAxisAngle(sideways, pitch)); // Dive: the last kick comes from above.
 
       // The older animation modules read this description of the player.
       const state = {
@@ -107,6 +112,16 @@ export async function createPlayer(scene) {
         charge: 0, land: 0, brake: 0,
       };
       actor.pose(t, moving && !blasting, p.y > 0.01 && !hit && !blasting, state.boost, false, p.skate, p.turn, 0, state.kick, state);
+      // Put the kicking foot exactly on the boss at the moment of contact.
+      if (hit?.limb) {
+        actor.root.updateMatrixWorld(true);
+        const touch = smooth(hit.since, -0.16, -0.01) * (1 - smooth(hit.since, 0.12, 0.4));
+        actor.bone(hit.limb).getWorldPosition(limb).sub(boss.before);
+        limb.y -= 0.15;
+        const away = spot.copy(actor.root.position).sub(boss.before).setY(0).normalize().multiplyScalar(doom ? 0.1 : 0.32);
+        actor.root.position.addScaledVector(limb.sub(away), -touch);
+        spot.copy(actor.root.position);
+      }
       // In the tunnel: move him onto the round wall and tilt him with it.
       const wall = onWall(p, spot.x, spot.y);
       if (wall.roll) {

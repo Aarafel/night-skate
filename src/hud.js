@@ -1,6 +1,6 @@
 // The 2D layer: health, rings, chaos bar, boss bar, hints and menus.
 // It is drawn with the canvas 2D API on top of the finished 3D picture.
-import { STAGES, MAX_HP, COST, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, inBlast, RINGS_PER_HEAL } from './rules.js';
+import { STAGES, MAX_HP, COST, SPEAR, SUPER_TIME, rank, isSuper, isSlow, inCombo, level, stageId, homingTarget, inBlast, RINGS_PER_HEAL } from './rules.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { laserX } from './attacks.js';
 import { GATES, gateX } from './course.js';
@@ -46,7 +46,7 @@ function attackHint(a) {
 function hint(p) {
   const fighting = p.boss && p.stageAge > 2.4;
   if (p.outro) return [p.boss.name + ' DEFEATED', gold];
-  if (inCombo(p)) return ['CHAOS COMBO   ' + p.comboHits + ' / 4', gold];
+  if (inCombo(p)) return ['CHAOS COMBO   ' + p.comboHits + ' / 3', gold];
   if (inBlast(p)) return ['CHAOS BLAST', gold];
   if (p.real < p.noticeUntil) return [p.notice, white];
   if (fighting && isSlow(p)) return ['F   CHAOS COMBO', gold];
@@ -80,7 +80,7 @@ function chaosBar(p) {
 function abilities(p) {
   const golden = isSuper(p);
   const slots = [
-    ['V', 'SPEAR', COST.spear + ' rings', p.rings >= COST.spear],
+    ['V', golden ? 'SPEARS' : 'SPEAR', golden ? (p.loads ? p.loads + ' / ' + SPEAR.loads : 'reload ' + Math.ceil(p.reload)) : COST.spear + ' rings', golden ? p.loads > 0 : p.rings >= COST.spear],
     ['F', golden ? 'RUSH' : 'KICK', golden ? 'free' : 'after dodge', p.boss && (golden || p.window > p.time || isSlow(p))],
     ['X', 'CONTROL', COST.control + ' chaos', golden || p.chaos >= COST.control],
     ['E', golden ? 'BLAST' : 'SUPER', golden ? 'ends Super' : p.boss?.superUsed ? 'used' : 'full bar', golden || (p.chaos >= 100 && !p.boss?.superUsed)],
@@ -236,11 +236,11 @@ export function hud(p, mode, options) {
     }
   }
   const up = p.real - p.levelUp;
-  if (up < 0.9 && !isSuper(p)) {
+  if (up < 0.9 && !isSuper(p) && !inCombo(p)) {
     ctx.globalAlpha = 1 - up / 0.9;
     text('CHAOS LEVEL ' + level(p), 960, 330 - up * 60, 84, '#ff7a3c', 'center', IMPACT);
     ctx.globalAlpha = 1;
   }
-  const corner = [options.muted ? 'MUTED' : '', options.fps ? options.fps + ' FPS' : ''].join('  ');
+  const corner = [options.muted ? 'MUSIC OFF' : '', options.fps ? options.fps + ' FPS' : ''].join('  ');
   if (corner.trim()) text(corner, 1850, 205, 22, white, 'right');
 }

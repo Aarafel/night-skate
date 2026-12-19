@@ -13,6 +13,7 @@ import { createPlayer } from './player.js';
 import { strikeState, BLAST_HIT } from './fightMoves.js';
 import { createBosses } from './bosses.js';
 import { createCamera } from './camera.js';
+import { createSpears } from './spears.js';
 import { screen, ctx, hud } from './hud.js';
 import { start, pause, mute, sound, ambience, playTrack } from './sound.js';
 import { robot } from './robot.js';
@@ -36,11 +37,7 @@ const lighting = setupLighting(scene),
   view = createCamera();
 const player = await createPlayer(scene),
   bosses = await createBosses(scene, effects);
-const spear = new T.Mesh(
-  new T.ConeGeometry(0.17, 2.6, 8).rotateX(Math.PI / 2),
-  new T.MeshBasicMaterial({ color: 0xffed88, fog: false }),
-);
-scene.add(spear);
+const spears = createSpears(scene);
 // Marks the target that a second Space would hit.
 const marker = new T.Mesh(
   new T.RingGeometry(0.78, 0.92, 4),
@@ -57,8 +54,7 @@ let state = fresh(),
   freeze = 0, // short pause on a heavy hit
   muted = false,
   showFps = options.has('fps');
-const target = new T.Vector3(),
-  goal = new T.Vector3();
+const target = new T.Vector3();
 
 // The rules call this when something happens. It plays the sound and the effect.
 function event(id, beat) {
@@ -70,18 +66,24 @@ function event(id, beat) {
   if (id === 'hit') {
     // beat 0: spear, 1 to 3: kicks, 4: the last and heaviest hit, 5: a quick punch.
     const heavy = beat === 4, punch = beat === 5;
-    effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, [10, 34, 34, 34, 60, 12][beat], [5, 11, 11, 11, 16, 8][beat], 0.1, speed);
+    effects.burst(target.x, target.y, target.z + 0.6, isSuper(state) ? 0xffc23a : 0xff4a22, [16, 40, 40, 34, 70, 12][beat], [9, 12, 12, 11, 17, 8][beat], 0.1, speed);
+    if (!beat) effects.flash(target.x + Math.random() - 0.5, target.y + Math.random() - 0.5, target.z + 0.8, 1.3);
+    if (beat === 1 || beat === 2) effects.ring(target.x, target.y, target.z, isSuper(state) ? 0x7a5a26 : 0x6a3020, 2, false);
     if (beat) {
       effects.flash(target.x, target.y, target.z + 0.9, heavy ? 3 : punch ? 0.8 : 1.8);
       effects.slash(target.x, target.y, target.z + 0.5, heavy ? 2.6 : punch ? 0.9 : 1.7, isSuper(state) ? 0xffcf5a : 0xff5a3a, view.camera);
     }
     freeze = heavy ? 0.13 : punch ? 0.018 : beat ? 0.075 : 0; // Stopping for a few frames makes the hit feel heavy.
-    view.shake(heavy ? 1.1 : punch ? 0.3 : beat ? 0.6 : 0.12);
+    view.shake(heavy ? 1.1 : punch ? 0.3 : beat ? 0.7 : 0.28);
+  } else if (id === 'arc') {
+    // The throw leaves a curved stroke of light in front of him.
+    effects.slash(x + 0.3, floor + 1.2, z - 0.7, 1.5, isSuper(state) ? 0xffc23a : 0xb4ff5a, view.camera);
   } else if (id === 'slam') {
     // The boss hits the road: a ring of dust and stones.
     if (state.boss?.id === 'eclipse') {
-      effects.ring(state.endX, 0.15, z - 2, 0xffb070, 8);
-      effects.burst(state.endX, 0.3, z - 2, 0x9a8f88, 60, 9, 0.16, speed);
+      effects.ring(target.x, 0.15, target.z, 0xffb070, 9);
+      effects.burst(target.x, 0.3, target.z, 0x9a8f88, 60, 9, 0.16, speed);
+      effects.crack(target.x, target.z - 2.2);
     }
   } else if (id === 'blast') {
     effects.burst(x, floor + 2, z - 2, 0xffd060, 120, 26, 0.18, speed);
@@ -175,7 +177,7 @@ function draw(dt) {
   const info = player.update(p, clock, dt, boss, moving, hit);
   if (inMenu) info.actor.root.rotation.y = -0.31 + 0.12 * Math.sin(clock * 0.8);
   props(p, clock);
-  drawSpear(p);
+  spears(p, clock, target);
   drawMarker(p);
   effects.update(dt, 0);
   view.update(p, clock, dt, hit, boss, mode, finish);
@@ -190,20 +192,6 @@ function draw(dt) {
   ctx.drawImage(renderer.domElement, 0, 0, 1920, 1080);
   hud(p, mode, { muted, fps: showFps ? fps : 0 });
 }
-function drawSpear(p) {
-  const a = p.spear;
-  spear.visible = !!a;
-  if (!a) return;
-  const from = onWall(p, a.x + 0.5, a.y);
-  if (a.target) {
-    const at = onWall(p, a.target.x, 1.5, a.target.s);
-    goal.set(at.x, at.y, -a.target.s);
-  }
-  else goal.copy(target);
-  spear.position.set(from.x, from.y, -p.s - 0.8).lerp(goal, Math.min(1, a.age / 0.3));
-  spear.lookAt(goal);
-}
-
 function drawMarker(p) {
   const aim = mode === 'play' ? homingTarget(p) : null;
   marker.visible = !!aim;

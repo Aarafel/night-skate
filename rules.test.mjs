@@ -58,7 +58,7 @@ test('Super needs a full bar and ends after its time', () => {
   p.chaos = 100;
   command(p, 'KeyE', quiet);
   assert.equal(isSuper(p), true);
-  for (let i = 0; i < 60 * 21; i++) tick(p, {}, 1 / 60, quiet);
+  for (let i = 0; i < 60 * 27; i++) tick(p, {}, 1 / 60, quiet);
   assert.equal(isSuper(p), false);
 });
 test('standing still loses', () => {

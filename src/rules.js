@@ -15,10 +15,14 @@ export const STAGES = [
 ];
 export const SPEEDS = [28, 37, 47]; // Metres per second at chaos levels 1 to 3.
 export const SUPER_SPEED = 62;
-export const SUPER_TIME = 20;
+export const SUPER_TIME = 26;
 export const COST = { spear: 5, control: 35 };
 export const MAX_HP = 5;
 export const DASH = { distance: LANE, rate: 15, guardEvery: 0.6, guard: 0.26 };
+// Chaos Spear: spears per throw, damage of each one, seconds until the first one lands and between two.
+// Super Shadow has two throws, then they reload.
+export const SPEAR = { count: [1, 2, 3, 5], damage: [5, 3, 2.5, 4], flight: 0.26, gap: 0.06, loads: 2, reload: 3 };
+export const CALM = 3; // Seconds of empty road between the tunnel and the last boss.
 export const LASER_GAP = 2.9; // Half the width of the gap in a laser gate.
 export const RINGS_PER_HEAL = 100;
 // Homing attack: flight time, reach in metres, boss hits per jump, seconds until the boss can be hit again.
@@ -34,16 +38,16 @@ export function fresh() {
     // Resources
     hp: MAX_HP, rings: 0, healRings: 0, healed: never, chaos: 0, superLeft: 0,
     // Moments when something last happened, used by rules and animation
-    dash: never, dashSide: 0, push: 0, guard: never, hurt: never, strike: never, shot: never, spear: null,
-    superAt: never, superEnd: never, blast: never, combo: never, rush: never, kicks: 0, slowUntil: never, hitReal: never, levelUp: never,
+    dash: never, dashSide: 0, push: 0, guard: never, hurt: never, strike: never, shot: never, spear: null, loads: SPEAR.loads, reload: 0,
+    superAt: never, superEnd: never, blast: never, combo: never, rush: never, kicks: 0, combos: 0, slowUntil: never, hitReal: never, levelUp: never,
     // Homing attack. `lunge` is how far he has flown to a boss (0 to 1).
-    homing: null, lunge: 0, chain: 0, bossReady: 0, hang: never,
+    homing: null, again: false, lunge: 0, chain: 0, bossReady: 0,
     // Course
     objects: [], gate: 0, rings3d: [], ringSegment: 0, lastPattern: '',
     // Fight
     boss: null, attack: null, window: 0, outro: 0,
     // Score
-    pickups: 0, patterns: 0, dodges: 0, attacks: 0, hits: 0, smashed: 0, score: 0, deaths: 0, comboHits: 0,
+    calm: 0, pickups: 0, patterns: 0, dodges: 0, attacks: 0, hits: 0, smashed: 0, score: 0, deaths: 0, comboHits: 0,
     notice: '', noticeUntil: 0, result: '', tapKey: '', tapTime: never,
   };
   enterStage(p, 0);
@@ -69,6 +73,7 @@ function enterStage(p, index) {
   p.stage = index;
   p.stageAge = 0;
   p.stageStart = p.s;
+  p.calm = 0;
   p.objects = layout(stageId(p), p.s + SEGMENT);
   p.tunnel = tunnelOf(stageId(p), Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT);
   resetRings(p, Math.ceil((p.s + SEGMENT) / SEGMENT) * SEGMENT - (p.s ? 0 : SEGMENT));
@@ -94,6 +99,7 @@ export function retry(p) {
   p.superLeft = p.outro = p.push = p.x = p.y = p.vy = 0;
   p.combo = p.rush = p.blast = p.strike = p.slowUntil = p.hurt = never;
   p.spear = null;
+  p.loads = SPEAR.loads;
   p.result = '';
   enterStage(p, p.stage);
   // Each retry makes the boss 20% weaker, so nobody gets stuck.
@@ -195,6 +201,7 @@ function startHoming(p, fx) {
   const target = homingTarget(p);
   if (!target) return;
   p.homing = { target, age: 0, x: p.x, y: p.y, s: p.s };
+  p.again = false;
   fx('launch');
 }
 // Fly to the target in a straight line, hit it and bounce off, ready for the next one.
@@ -213,8 +220,12 @@ function moveHoming(p, world, fx) {
   p.homing = null;
   p.chain++;
   p.vy = 9;
-  p.hang = p.real + 0.4; // He hangs in the air for a moment, so the next target is in reach.
-  if (!onBoss) return smash(p, h.target, fx);
+  if (!onBoss) {
+    smash(p, h.target, fx);
+    // Space was pressed during the flight: go straight on to the next one.
+    if (p.again) startHoming(p, fx);
+    return;
+  }
   if (p.attack?.kind === 'spin') {
     damage(p, 12, fx, 4);
     if (p.attack) endAttack(p, fx);
@@ -245,23 +256,30 @@ export function command(p, key, fx) {
     fx('launch');
   } else if (key === 'Space') {
     if (kicking) return;
+    if (p.homing) return void (p.again = true);
     if (p.y > 0) return startHoming(p, fx);
     p.vy = 11;
     fx('jump');
   } else if (key === 'KeyV') {
     if (p.spear || p.real - p.shot < 0.4) return;
-    if (p.rings < COST.spear) return say(p, '5 RINGS NEEDED');
-    const target = p.objects.find((o) => o.type === 'drone' && !o.gone && o.s - p.s > 2 && o.s - p.s < 75);
-    if (!target && !fighting) return say(p, 'NO TARGET');
-    p.rings -= COST.spear;
+    const golden = isSuper(p);
+    if (golden && !p.loads) return say(p, 'RELOADING');
+    if (!golden && p.rings < COST.spear) return say(p, '5 RINGS NEEDED');
+    const targets = p.objects.filter((o) => o.type === 'drone' && !o.gone && o.s - p.s > 2 && o.s - p.s < 75).sort((a, b) => a.s - b.s);
+    if (!targets.length && !fighting) return say(p, 'NO TARGET');
+    // Super Shadow pays with his two throws instead of rings.
+    if (!golden) p.rings -= COST.spear;
+    else if (!--p.loads) p.reload = SPEAR.reload;
     p.shot = p.real;
-    p.spear = { age: 0, target, x: p.x, y: p.y + 1, s: p.s };
+    const i = level(p) - 1;
+    p.spear = { age: 0, targets, count: SPEAR.count[i], damage: SPEAR.damage[i], landed: 0, golden, x: p.x, y: p.y + 1, s: p.s };
     fx('arc');
   } else if (key === 'KeyF') {
     // No kicks while Shadow is still changing into Super Shadow.
     if (!fighting || kicking || p.real - p.superAt < 1.1) return;
     if (isSlow(p)) {
       p.combo = p.real;
+      p.combos++; // Each combo goes around the boss in another order.
       p.slowUntil = never; // The combo stops time by itself.
       p.comboHits = 0;
       p.attack = null;
@@ -277,12 +295,12 @@ export function command(p, key, fx) {
       p.kicks++; // Each kick uses the next animation.
       p.window = 0;
     }
-    p.side = p.boss.x > 0 ? -1 : 1;
+    p.side = p.boss.x > 0 ? 1 : -1; // Kick him towards the middle of the road.
     p.startX = p.x;
     p.endX = clamp(p.boss.x, -7, 7);
     p.vy = p.y = p.lunge = 0;
     p.homing = null;
-    fx('snap');
+    fx('warp');
   } else if (key === 'KeyX') {
     if (isSlow(p)) return;
     if (!isSuper(p) && p.chaos < COST.control) return say(p, 'NOT ENOUGH CHAOS');
@@ -302,6 +320,7 @@ export function command(p, key, fx) {
     else if (p.chaos >= 100) {
       if (p.boss) p.boss.superUsed = true;
       p.superLeft = SUPER_TIME;
+      p.loads = SPEAR.loads;
       p.superAt = p.real;
       p.hurt = p.real; // Brief safety while transforming.
       fx('surge');
@@ -314,7 +333,7 @@ export function tick(p, keys, dt, fx) {
   if (p.result) return;
   p.real += dt;
   const combo = inCombo(p);
-  const frozen = (combo && p.real - p.combo < COMBO_BEATS[3]) || (inBlast(p) && p.real - p.blast < BLAST_HIT);
+  const frozen = (combo && p.real - p.combo < COMBO_BEATS[2]) || (inBlast(p) && p.real - p.blast < BLAST_HIT);
   const world = dt * (frozen ? 0.06 : inRush(p) ? 0.3 : isSlow(p) ? 0.18 : p.outro > 1.4 ? 0.35 : 1);
   p.time += world;
   p.stageAge += world;
@@ -328,7 +347,11 @@ export function tick(p, keys, dt, fx) {
   if (inBlast(p)) releaseBlast(p, dt, fx);
   if (p.boss) fight(p, dt, world, combo, fx);
   else if (stageId(p) === 'escape') passGates(p, fx);
-  else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p))) enterStage(p, p.stage + 1);
+  else if (p.s > p.stageStart + SEGMENT + runLength(stageId(p))) {
+    // After the tunnel the road stays empty for a moment, so the player can settle.
+    p.calm += world;
+    if (!p.tunnel || p.calm > CALM) enterStage(p, p.stage + 1);
+  }
 }
 
 function movePlayer(p, keys, dt, world, combo, fx) {
@@ -372,7 +395,7 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   const pace = keys.KeyW || keys.ArrowUp ? 4 : keys.KeyS || keys.ArrowDown ? -6 : 0;
   const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
   p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
-  p.s += p.speed * world * (p.real < p.hang ? 0.35 : 1);
+  p.s += p.speed * world;
   p.skate += dt * (world / dt) ** 0.5 * cadence(p);
 }
 
@@ -450,14 +473,18 @@ function touchObjects(p, world, fx) {
 }
 
 function moveSpear(p, world, fx) {
+  if (!p.loads && (p.reload -= world) <= 0) p.loads = SPEAR.loads;
   const a = p.spear;
   if (!a) return;
   a.age += world;
-  if (a.age < 0.3) return;
-  p.spear = null;
-  if (a.target) {
-    if (!a.target.gone) smash(p, a.target, fx);
-  } else if (p.boss) damage(p, isSuper(p) ? 5 : 1.5 + 0.5 * level(p), fx);
+  // The spears land one after another. Against drones each spear takes its own target.
+  while (a.landed < a.count && a.age >= SPEAR.flight + a.landed * SPEAR.gap) {
+    const target = a.targets[a.landed++];
+    if (target) {
+      if (!target.gone) smash(p, target, fx);
+    } else if (p.boss && !a.targets.length) damage(p, a.damage, fx);
+  }
+  if (a.landed >= a.count) p.spear = null;
 }
 
 function fight(p, dt, world, combo, fx) {
@@ -485,11 +512,11 @@ function fight(p, dt, world, combo, fx) {
       now = p.real - p.combo;
     p.x = p.endX;
     COMBO_BEATS.forEach((beat, i) => {
-      if (i && before < beat - 0.36 && now >= beat - 0.36) fx('snap');
+      if (i && before < beat - 0.4 && now >= beat - 0.4) fx('warp');
       if (before >= beat || now < beat) return;
       p.comboHits = i + 1;
       // Time stands still for the boss, so all the damage lands with the last hit.
-      if (i < 3) return fx('hit', i + 1);
+      if (i < 2) return fx('hit', i + 1);
       fx('slam');
       damage(p, COMBO_DAMAGE, fx, 4);
       addChaos(p, 14);
