@@ -1,12 +1,13 @@
 # CSC-317 Team Contribution Sheet
 
 **Project:** Night Skate
-**Team name:** [FILL IN]
 
-| Name | Student ID | What this person did | Share | Signature |
+**Team name:** Night Skate
+
+| Name | Student ID | Responsibility | Share | Signature |
 | --- | --- | --- | --- | --- |
-| [Your full name] | [ID] | [FILL IN, for example: game design, code, testing, report, video] | [ ]% | |
-| [Teammate] | [ID] | [FILL IN, or "No contribution"] | [ ]% | |
-| [Teammate] | [ID] | [FILL IN, or "No contribution"] | [ ]% | |
+| Abdulrahman Hamada Ghazy | 320210063 | Led the project: game design decisions, directing the development with AI tools, play testing, feedback and bug reports. Presents the code structure and shaders | 80% | |
+| Abdullah Hagras | 320210099 | Presents the gameplay, controls and boss fights in the discussion on December 20 | 10% | |
+| Mohamed Sherif Mostafa | 320210246 | Presents the lighting, camera and textures in the discussion on December 20 | 10% | |
 
 **AI tools used:** Claude, ChatGPT (Codex) and Gemini, for writing and testing code and drafting the report.
