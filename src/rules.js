@@ -402,7 +402,7 @@ function movePlayer(p, keys, dt, world, combo, fx) {
   const target = (isSuper(p) ? SUPER_SPEED : SPEEDS[level(p) - 1]) + pace;
   p.speed += (target - p.speed) * ease(p.real - p.hurt < 0.4 ? 1 : 3.2);
   p.s += p.speed * world;
-  p.skate += dt * (world / dt) ** 0.5 * cadence(p) * (1 + 0.3 * Math.abs(p.turn)); // Steering takes quicker steps.
+  p.skate += dt * (world / dt) ** 0.5 * cadence(p);
 }
 
 function collectRings(p, fx) {

@@ -128,7 +128,7 @@ newY  = RADIUS - (RADIUS - y) * Math.cos(angle);</pre>
 
 <h3>4.5 Animation</h3>
 <ul>
-  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. In a turn he stops stepping, sinks low over both skates and leans into the curve. The stride gets quicker with speed.</li>
+  <li><b>Skating</b> is calculated and not recorded. Sine waves turn the bones: one leg pushes while the other carries the weight, and the arms and shoulders follow slightly later. The stride gets quicker with speed.</li>
   <li><b>Fight moves</b> use arm and leg directions sampled from Mixamo clips, applied to Shadow's own skeleton. A clip is not played at constant speed: the wind-up is slow, the strike takes 0.075 seconds, the picture freezes for a moment on contact, and the follow-through is relaxed. At contact the code measures the position of the foot and moves Shadow so that it touches the boss.</li>
   <li><b>Eclipse</b> uses the same skating function as Shadow, so both glide in the same style.</li>
   <li><b>Blending</b> uses quaternions, so joints move smoothly from one pose to the next.</li>
