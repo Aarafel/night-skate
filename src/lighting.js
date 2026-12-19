@@ -1,6 +1,7 @@
 // Lights, sky, rain, embers and the soft light cones under the street lamps.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { roundness } from './tunnel.js';
 import { mood, sunDirection } from './mood.js';
 import { randomSource } from './random.js';
 
@@ -101,10 +102,11 @@ function makeWeather(scene) {
   scene.add(rain, embers);
   const seeds = Array.from({ length: 130 }, () => [random(), random(), random()]);
   const o = new THREE.Object3D();
-  return (camera, t, s) => {
-    rain.visible = mood.rain > 0.02;
+  // `open` is 1 under the sky and 0 inside the tunnel.
+  return (camera, t, s, open) => {
+    rain.visible = mood.rain * open > 0.02;
     rain.position.set(camera.position.x, -((t * 15) % 12), camera.position.z);
-    rain.material.opacity = 0.3 * mood.rain;
+    rain.material.opacity = 0.3 * mood.rain * open;
     embers.visible = mood.ember > 0.02;
     if (!embers.visible) return;
     seeds.forEach(([a, b, c], i) => {
@@ -152,6 +154,6 @@ export function setupLighting(scene) {
     uniforms.dark.value = mood.dark;
     uniforms.clock.value = t;
     cones(p.s, t);
-    weather(camera, t, p.s);
+    weather(camera, t, p.s, 1 - roundness(p, p.s + 6));
   };
 }

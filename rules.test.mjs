@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, tick, command, retry, rank, stageId, level, isSuper, homingTarget, practice, MAX_HP, STAGES, SPEEDS } from './src/rules.js';
 import { LANES, laneOf } from './src/course.js';
+import { startAttack } from './src/attacks.js';
 import { robot } from './src/robot.js';
 
 const quiet = () => {};
@@ -91,6 +92,52 @@ test('a dash moves one lane, two dashes move two, and the wall bounces', () => {
   steps(p, 60);
   assert.ok(p.x < 8.5 && p.x > 6, 'bounced off the wall, got ' + p.x);
   assert.equal(p.hits, 0);
+});
+test('Super works once per boss fight and unlocks the punch rush', () => {
+  const p = fresh();
+  practice(p, 1);
+  steps(p, 360);
+  p.chaos = 100;
+  command(p, 'KeyE', quiet);
+  assert.ok(isSuper(p));
+  steps(p, 150);
+  const before = p.boss.hp;
+  command(p, 'KeyF', quiet);
+  steps(p, 190);
+  assert.equal(before - p.boss.hp, 32, 'six punches and an uppercut');
+  p.superLeft = 0;
+  p.chaos = 100;
+  command(p, 'KeyE', quiet);
+  assert.equal(isSuper(p), false);
+});
+test('a homing attack knocks Eclipse out of his spin', () => {
+  const p = fresh();
+  practice(p, 1);
+  steps(p, 400);
+  p.attack = startAttack('spin', p, false);
+  steps(p, 120);
+  command(p, 'Space', quiet);
+  steps(p, 14);
+  const before = p.boss.hp;
+  command(p, 'Space', quiet);
+  steps(p, 40);
+  assert.equal(p.attack, null);
+  assert.equal(before - p.boss.hp, 12);
+  assert.equal(p.hits, 0);
+});
+test('laser gates hurt beside the gap, and the capsule heals', () => {
+  for (const [offset, hits] of [[0, 0], [6, 1]]) {
+    const p = fresh();
+    p.objects = [{ type: 'laser', x: 0, home: 0, s: p.s + 2, id: 0, gone: 0 }];
+    p.x = offset;
+    steps(p, 120);
+    assert.equal(p.hits, hits);
+  }
+  const p = fresh();
+  p.hp = 2;
+  p.objects = [{ type: 'capsule', x: 0, home: 0, s: p.s + 2, id: 0, gone: 0 }];
+  steps(p, 120);
+  assert.equal(p.hp, 4);
 });
 test('neighbouring ring segments use different lanes', () => {
   for (let i = 0; i < 300; i++) {

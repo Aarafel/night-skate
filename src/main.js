@@ -159,7 +159,7 @@ function autoPlay() {
   const ready = p.boss && p.stageAge > 3;
   if (ready && !p.attack && p.chaos > 60 && !isSlow(p) && p.boss.count % 4 === 3) command(p, 'KeyX', event);
   if (ready && (p.window > p.time || isSuper(p) || isSlow(p))) command(p, 'KeyF', event);
-  if (ready && (p.chaos >= 100 || (isSuper(p) && p.superLeft < 4))) command(p, 'KeyE', event);
+  if (ready && ((p.chaos >= 100 && !p.boss.superUsed) || (isSuper(p) && p.superLeft < 4))) command(p, 'KeyE', event);
   const drone = p.objects.some((o) => o.type === 'drone' && !o.gone && o.s - p.s > 5 && o.s - p.s < 70);
   if (p.rings > 40 && p.real - p.shot > 0.8 && !p.attack && (p.boss ? ready : drone)) command(p, 'KeyV', event);
 }

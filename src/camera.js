@@ -81,7 +81,7 @@ export function createCamera() {
       if (inBlast(p)) {
         const time = p.real - p.blast;
         if (time < BLAST_HIT) {
-          const k = smooth(time, 0, 0.25);
+          const k = smooth(time, 0, 0.04); // A quick cut, so the camera never passes through him.
           blendEye(k, p.x - 2.4 + time, 0.9, z - 4.4 + 0.9 * time);
           blendLook(k, p.x, 2.2 + 0.6 * k, z);
         } else {

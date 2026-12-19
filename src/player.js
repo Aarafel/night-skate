@@ -124,7 +124,7 @@ export async function createPlayer(scene) {
       const onBody = { ...p, x: body.x }; // His body swings to the side while he skates.
       if (gone) clearTrails();
       else {
-        wake.update(actor, { ...state, x: body.x, heat: 0 }, t);
+        wake.update(actor, { ...state, x: body.x }, t);
         trail.update(actor, t, hit || p.lunge || blasting ? Math.max(0.8, heat) : heat, golden);
         if (hit || roundness(p, p.s) > 0.1) splash.clear();
         else splash.update(onBody, t, waterDepth(), Math.min(1, heat), golden);

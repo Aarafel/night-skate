@@ -21,8 +21,8 @@ export async function loadDoom(scene) {
     if (!n.isMesh) return;
     n.frustumCulled = false;
     n.material.roughness = 0.6;
-    n.material.fog = false; // Keep him sharp against the red haze.
-    glows.push(outline(n.material, 'vec3(1.,.2,.06)', 3.2, 0.8));
+    n.material.fog = false; // Keep him sharp against the red haze. The cold edge light stands out from the red sky.
+    glows.push(outline(n.material, 'vec3(.5,.62,1.35)', 3, 0.5));
   });
   model.updateMatrixWorld(true);
   // Turn a bone around the model's own X, Y, Z axes, starting from its rest pose.
@@ -85,7 +85,7 @@ export async function loadDoom(scene) {
       fore(-0.5 * push[i], -side * (0.35 + 0.25 * sway) * (1 - push[i]), side * 0.3 * raise[i]);
     });
     cloth.forEach(([turn, depth], i) => turn(-0.05 * depth * (0.4 + 0.6 * Math.sin(t * 2.6 - depth * 0.6 + i)) * 0.35, 0, 0.03 * Math.sin(t * 2 - depth)));
-    glows.forEach((g) => (g.value = 0.6 + 0.7 * charge + 3 * hurt + (rage ? 0.5 + 0.3 * Math.sin(t * 9) : 0)));
+    glows.forEach((g) => (g.value = 0.6 + 0.7 * charge + 1.2 * hurt + (rage ? 0.5 + 0.3 * Math.sin(t * 9) : 0)));
     eye.intensity = 20 + 110 * charge;
   }
   root.visible = false;
